@@ -13,12 +13,8 @@ void Draw::_bind_methods() {
 		"Draw", D_METHOD("segment", "w_seg", "drawn_indexes", "tile_data", "bitgrid"),
 		&Draw::segment
 	);
-	ClassDB::bind_static_method(
-		"Draw", D_METHOD("dig_gpos", "w_gpos", "dig_power"), &Draw::dig_gpos
-	);
-	ClassDB::bind_static_method(
-		"Draw", D_METHOD("dig_rect", "w_rect", "dig_power"), &Draw::dig_rect
-	);
+	ClassDB::bind_static_method("Draw", D_METHOD("dig_gpos", "w_gpos"), &Draw::dig_gpos);
+	ClassDB::bind_static_method("Draw", D_METHOD("dig_rect", "w_rect"), &Draw::dig_rect);
 
 	BIND_ENUM_CONSTANT(SET_DUG);
 	BIND_ENUM_CONSTANT(DELETE);
@@ -45,7 +41,7 @@ Ref<Draw> Draw::initialize(
 
 	for (int i = 0; i < _layers.size(); i++) {
 		draw->layers.push_back(Object::cast_to<TileMapLayer>(_layers[i]));
-	};
+	}
 	draw->cell_count = _grid_size.x * _grid_size.y;
 	draw->grid_size = _grid_size;
 	tile_dug_action.resize(Tile::MAX_TILE);
@@ -109,7 +105,7 @@ void Draw::segment(
 
 // digs every layer's tile at a single world grid position.
 // returns true if at least one tile was dug.
-void Draw::dig_gpos(const Vector2i &w_gpos, const int dig_power) {
+void Draw::dig_gpos(const Vector2i &w_gpos) {
 	static const Vector2i dug_atlas_coord{
 		Tile::get_tile(Tile::DUG)->get_atlas_coords()
 	};
@@ -129,7 +125,7 @@ void Draw::dig_gpos(const Vector2i &w_gpos, const int dig_power) {
 		const int64_t tile_i{ tile->tile };
 		const DugAction dug_action{ tile_dug_action[tile_i] };
 
-		if (dug_action == DugAction::PASS || dig_power < tile->hardness) {
+		if (dug_action == DugAction::PASS) {
 			continue;
 		}
 
@@ -142,19 +138,15 @@ void Draw::dig_gpos(const Vector2i &w_gpos, const int dig_power) {
 		}
 
 		try_foreground(tile, w_gpos);
-
-		if (tile->particle != -1) {
-			// do particle effect
-		}
 	}
 }
 
-void Draw::dig_rect(const Rect2i &w_rect, const int dig_power) {
+void Draw::dig_rect(const Rect2i &w_rect) {
 	const Vector2i rect_end{ w_rect.position + w_rect.size };
 
 	for (int y{ w_rect.position.y }; y < rect_end.y; ++y) {
 		for (int x{ w_rect.position.x }; x < rect_end.x; ++x) {
-			dig_gpos(Vector2i{ x, y }, dig_power);
+			dig_gpos(Vector2i{ x, y });
 		}
 	}
 }
