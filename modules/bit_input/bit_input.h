@@ -73,6 +73,7 @@ private:
 	inline static int m_persistent_memory_i{ 0 };
 
 public:
+	bool suppress_set_inputs{ false };
 	int inputs{ 0 };
 
 protected:
@@ -81,8 +82,10 @@ protected:
 public:
 	static int max_input_bytes();
 	Vector2i get_direction() const;
+	void set_suppress_set_inputs(bool _suppress_set_inputs);
 	int get_inputs() const;
-	void set_inputs(int new_inputs);
+	void _set_inputs(int new_inputs);
+	void set_inputs(int new_inputs, bool suppress_signal = false);
 	void clear_inputs();
 	bool has_any_input(int new_inputs) const;
 	bool has_all_inputs(int new_inputs) const;

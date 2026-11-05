@@ -8,8 +8,17 @@ void BitInput::_bind_methods() {
 	// only emits when set directly (should only be during replication)
 	ADD_SIGNAL(MethodInfo("inputs_set", PropertyInfo(Variant::INT, "inputs")));
 	ClassDB::bind_method(D_METHOD("get_inputs"), &BitInput::get_inputs);
-	ClassDB::bind_method(D_METHOD("set_inputs", "new_inputs"), &BitInput::set_inputs);
-	ADD_PROPERTY(PropertyInfo(Variant::INT, "inputs"), "", "get_inputs");
+	ClassDB::bind_method(D_METHOD("_set_inputs", "new_inputs"), &BitInput::_set_inputs);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "inputs"), "_set_inputs", "get_inputs");
+	ClassDB::bind_method(
+		D_METHOD("set_inputs", "new_inputs", "supress_signal"), &BitInput::_set_inputs,
+		DEFVAL(false)
+	);
+
+	ClassDB::bind_method(
+		D_METHOD("set_suppress_set_inputs", "suppress_set_inputs"),
+		&BitInput::set_suppress_set_inputs
+	);
 
 	ClassDB::bind_method(D_METHOD("has_transient_inputs"), &BitInput::has_transient_inputs);
 	ClassDB::bind_method(D_METHOD("clear_inputs"), &BitInput::clear_inputs);
@@ -54,14 +63,26 @@ Vector2i BitInput::get_direction() const {
 	else { return Vector2i{ 0, 0 }; }
 }
 
+void BitInput::set_suppress_set_inputs(bool _suppress_set_inputs) {
+	suppress_set_inputs = _suppress_set_inputs;
+}
+
 int BitInput::get_inputs() const {
 	return inputs;
 }
 
-void BitInput::set_inputs(int new_inputs) {
+void BitInput::_set_inputs(int new_inputs) {
+	set_inputs(new_inputs);
+}
+
+void BitInput::set_inputs(int new_inputs, bool suppress_signal) {
 	if (inputs != new_inputs) {
-		inputs = new_inputs;
-		emit_signal(SNAME("inputs_set"), inputs);
+		if (!suppress_set_inputs) {
+			inputs = new_inputs;
+		}
+		if (!suppress_signal) {
+			emit_signal(SNAME("inputs_set"), inputs);
+		}
 	}
 }
 
