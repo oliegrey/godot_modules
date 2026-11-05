@@ -11,8 +11,7 @@ void BitInput::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("_set_inputs", "new_inputs"), &BitInput::_set_inputs);
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "inputs"), "_set_inputs", "get_inputs");
 	ClassDB::bind_method(
-		D_METHOD("set_inputs", "new_inputs", "supress_signal"), &BitInput::_set_inputs,
-		DEFVAL(false)
+		D_METHOD("set_inputs", "new_inputs"), &BitInput::_set_inputs, DEFVAL(false)
 	);
 
 	ClassDB::bind_method(
