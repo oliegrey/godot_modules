@@ -45,7 +45,7 @@ void SubgridProbe::_bind_methods() {
 		D_METHOD(
 			"set_rand_gpos_from_chosen_cells",
 			"tile_indexes",
-			"layer_offsets",
+			"layer_indexes",
 			"pcg",
 			"count",
 			"advance_probe"
@@ -193,15 +193,15 @@ void SubgridProbe::reset_choose_cells() {
 
 void SubgridProbe::set_rand_gpos_from_chosen_cells(
 	PackedInt32Array tile_indexes,
-	PackedInt32Array layer_offsets,
+	PackedInt32Array layer_indexes,
 	Ref<PCG> pcg,
 	int count,
 	Ref<SubgridProbe> advance_probe
 ) {
-	ERR_FAIL_COND(tile_indexes.size() != layer_offsets.size());
+	ERR_FAIL_COND(tile_indexes.size() != layer_indexes.size());
 	for (int j{ 0 }; j < tile_indexes.size(); ++j) {
 		const int tile_i{ tile_indexes[j] };
-		const int layer_offset{ layer_offsets[j] };
+		const int layer_i{ layer_indexes[j] };
 
 		for (int i{ 0 }; i < count; ++i) {
 			int seg_cell_i{ m_chosen_cells_i[m_set_cell_i + i] };
@@ -210,7 +210,7 @@ void SubgridProbe::set_rand_gpos_from_chosen_cells(
 				seg_cell_i / m_seg_grid_size.x
 			};
 
-			pcg->add_gpos_tile(layer_offset, tile_i, seg_gpos);
+			pcg->add_gpos_tile(layer_i, tile_i, seg_gpos);
 
 			if (advance_probe.is_valid()) {
 				advance_probe->advance_gpos_bucketing(seg_gpos);

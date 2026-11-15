@@ -566,9 +566,7 @@ int PCG::get_gpos_tile(int layer_i, const Vector2i &seg_gpos) const {
 		return 255;
 	}
 	const int layer_offset{ get_layer_offset(layer_i) };
-	const int layer_cell_i{
-		layer_offset + seg_gpos.y * m_seg_grid_size.x + seg_gpos.x
-	};
+	const int layer_cell_i{ layer_offset + seg_gpos.y * m_seg_grid_size.x + seg_gpos.x };
 	if (layer_offset < 0 || layer_cell_i >= tile_data.size()) {
 		return 255;
 	}

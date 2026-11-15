@@ -63,7 +63,7 @@ private:
 
 	// The most recent key in the group pressed when input received.
 	static constexpr std::array<int, 3> m_group_exclusive{
-		UP | DOWN | LEFT | RIGHT, JUMP | DASH | DIG
+		UP | DOWN, LEFT | RIGHT, JUMP | DASH | DIG
 	};
 	static constexpr int m_all_group_exclusive{
 		BitCombine::or_all<m_group_exclusive.size()>(m_group_exclusive)

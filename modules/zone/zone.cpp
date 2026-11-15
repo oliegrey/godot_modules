@@ -190,7 +190,7 @@ void Zone::generate_primary() {
 void Zone::add_region(Ref<Region> region, const Rect2i& region_rect_e) {
 	fill_blocked_sides(region->blocked_sides, region_rect_e);
 
-	m_pcg->add_tile_rect(Tile::BACKGROUND * s_seg_cell_count, Tile::DUG, region_rect_e, false, m_rng);
+	m_pcg->add_tile_rect(Tile::BACKGROUND, Tile::DUG, region_rect_e, false, m_rng);
 
 	fill_internal(region, region_rect_e);
 
@@ -644,8 +644,7 @@ void Zone::fill_internal(Ref<Region> region, const Rect2i &region_rect_e) {
 			if (choice.type == Region::InternalEntry::TYPE_CALLABLE) {
 				choice.callable.call(gpos);
 			} else {
-				const int layer_offset{ choice.tile->layer * s_seg_cell_count };
-				m_pcg->add_gpos_tile(layer_offset, choice.tile->tile, gpos, true, m_rng);
+				m_pcg->add_gpos_tile(choice.tile->layer, choice.tile->tile, gpos, true, m_rng);
 			}
 			continue;
 
@@ -735,8 +734,7 @@ void Zone::fill_internal(Ref<Region> region, const Rect2i &region_rect_e) {
 			if (choice.type == Region::InternalEntry::TYPE_CALLABLE) {
 				choice.callable.call(unset_gpos);
 			} else {
-				const int l_offset{ choice.tile->layer * s_seg_cell_count };
-				m_pcg->add_gpos_tile(l_offset, choice.tile->tile, unset_gpos, true, m_rng);
+				m_pcg->add_gpos_tile(choice.tile->layer, choice.tile->tile, unset_gpos, true, m_rng);
 			}
 			continue;
 		}
@@ -752,8 +750,7 @@ void Zone::try_place_internal(const Region::InternalEntry &choice, const Vector2
 	if (choice.type == Region::InternalEntry::TYPE_CALLABLE) {
 		choice.callable.call(gpos);
 	} else {
-		const int layer_offset{ choice.tile->layer * s_seg_cell_count };
-		m_pcg->add_gpos_tile(layer_offset, choice.tile->tile, gpos, true, m_rng);
+		m_pcg->add_gpos_tile(choice.tile->layer, choice.tile->tile, gpos, true, m_rng);
 	}
 }
 
