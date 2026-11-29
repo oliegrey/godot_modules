@@ -1,5 +1,4 @@
-#ifndef SERIALIZER_H
-#define SERIALIZER_H
+#pragma once
 
 #include <cmath>
 #include <vector>
@@ -29,11 +28,12 @@ private:
 		const int package;
 		const int scene;
 		SceneConfig *scene_config;
-		const PackedStringArray properties;
+		const int property_count;
+		Vector<Vector<StringName>> property_paths;
 		const PackedInt32Array types;
 		const PackedInt32Array byte_sizes;
 		const bool is_spawned;
-		const int total_b;
+		const int total_bytes;
 
 		Config(
 			int p_package,
@@ -45,23 +45,23 @@ private:
 		) :
 			package{ p_package },
 			scene{ p_scene },
-			properties{ p_properties },
+			property_count{ p_properties.size() },
 			types{ p_types },
 			byte_sizes{ p_byte_sizes },
 			is_spawned{ p_is_spawned },
-			total_b{ sum_sizes(p_byte_sizes) } {
-			ERR_FAIL_INDEX(scene, scene_configs.size());
+			total_bytes{ sum_sizes(p_byte_sizes) } {
 			scene_config = &scene_configs[scene];
-			ERR_FAIL_COND(types.size() != properties.size());
-			ERR_FAIL_COND(byte_sizes.size() != properties.size());
-			ERR_FAIL_COND(!types_valid(types));
-			m_header_size = static_cast<int>(std::ceil(configs.size() / 8.0));
+			property_paths.resize(p_properties.size());
+			for (int i{0}; i < p_properties.size(); ++i) {
+				property_paths.write[i] = NodePath(p_properties[i]).get_as_property_path().get_subnames();
+			}
 		}
 
-	private:
 		static int sum_sizes(const PackedInt32Array &sizes) {
 			int total{0};
-			for (int64_t i{0}; i < sizes.size(); ++i) { total += sizes[i]; }
+			for (int64_t i{0}; i < sizes.size(); ++i) {
+				total += sizes[i];
+			}
 			return total;
 		}
 
@@ -84,30 +84,18 @@ private:
 	Node* m_replication;
 
 private:
-	void set_header(const Array& node_queues);
-	void pack_iteration(int &byte_i, int package, const Node* const node);
-
-
-	bool in_occupancy_mask(PackedByteArray& packed_data, int64_t package);
-
-	void clear_server_target_occupancies(PackedByteArray& packed_data);
-
-	void slice_public_data(PackedByteArray& packed_data);
-
-	void unpack_iteration(
-		const PackedByteArray& data,
-		const PackedInt32Array& byte_sizes,
-		const PackedStringArray& properties,
-		const PackedInt32Array& types,
-		Node* const node
+	void set_header(PackedByteArray &packed_data, const Array& node_queues);
+	int get_packed_data_size(const Array& node_queues);
+	bool pack_iteration(
+		PackedByteArray &packed_data, int &byte_i, int package, const Object* const object
 	);
+	void unpack_iteration(const PackedByteArray& data, int byte_i, Node *node, const Config &config);
 
 protected:
 	static void _bind_methods();
 
 public:
 	static void create_scene_config(int scene, Ref<PackedScene> packed_scene, Node* manager);
-
 	static void create_config(
 		int package,
 		int scene,
@@ -117,41 +105,6 @@ public:
 		bool _is_spawned
 	);
 
-
-
-	PackedByteArray get_packed_data() { return m_packed_data; }
-
-	void pack(
-		const PackedInt32Array& types,
-		const int64_t data_size,
-		const PackedInt32Array& byte_sizes,
-		const PackedStringArray& properties,
-		const Node* const node
-	) { 
-		m_byte_pos = 0;
-		m_packed_data.resize(data_size);
-		memset(m_packed_data.ptrw(), 0, data_size);
-		pack_iteration(types, byte_sizes, properties, node); 
-	}
-
-	void pack_many(const Array& node_queues);
-
-	void unpack(
-		const PackedByteArray& data,
-		const PackedInt32Array& byte_sizes,
-		const PackedStringArray& properties,
-		const PackedInt32Array& types,
-		Node* const node
-	) { 
-		m_byte_pos = 0;
-		unpack_iteration(data, byte_sizes, properties, types, node); 
-	}
-
-	PackedByteArray unpack_many(
-		const PackedByteArray packed_data, int64_t remote_id
-	);
-
-	int get_header_size() { return m_header_size; }
+	PackedByteArray pack(const Array& node_queues);
+	bool unpack(const PackedByteArray &packed_data);
 };
-
-#endif
