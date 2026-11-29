@@ -1,10 +1,6 @@
 #include "bit_input.h"
 
 void BitInput::_bind_methods() {
-	ClassDB::bind_static_method(
-		"BitInput", D_METHOD("max_input_bytes"), &BitInput::max_input_bytes
-	);
-
 	// only emits when set directly (should only be during replication)
 	ADD_SIGNAL(MethodInfo("inputs_set", PropertyInfo(Variant::INT, "inputs")));
 	ClassDB::bind_method(D_METHOD("get_inputs"), &BitInput::get_inputs);
@@ -49,10 +45,8 @@ void BitInput::_bind_methods() {
 	BIND_ENUM_CONSTANT(VERTICAL);
 	BIND_ENUM_CONSTANT(HORIZONTAL);
 	BIND_ENUM_CONSTANT(DIRECTION);
-}
 
-int BitInput::max_input_bytes() {
-	return 1 + (INPUT_MAX - 1 > 0xFF) + (INPUT_MAX - 1 > 0xFFFF) + (INPUT_MAX - 1 > 0xFFFFFF);
+	BIND_CONSTANT(INPUT_BYTES);
 }
 
 Vector2i BitInput::get_direction() const {

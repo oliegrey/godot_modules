@@ -45,6 +45,7 @@ public:
 	};
 
 private:
+	static constexpr int INPUT_BYTES{ 1 + (INPUT_MAX - 1 > 0xFF) + (INPUT_MAX - 1 > 0xFFFF) + (INPUT_MAX - 1 > 0xFFFFFF) };
 	// Only keeps the exclusive input when any input received (wipes persistent).
 	static constexpr std::array<int, 1> m_exclusive{
 		INTERACT
@@ -80,7 +81,6 @@ protected:
 	static void _bind_methods();
 
 public:
-	static int max_input_bytes();
 	Vector2i get_direction() const;
 	void set_suppress_set_inputs(bool _suppress_set_inputs);
 	int get_inputs() const;
