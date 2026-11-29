@@ -1,12 +1,10 @@
 #pragma once
 
-#include <cmath>
 #include <vector>
 
 #include "core/variant/variant.h"
-#include "core/variant/typed_array.h"
-#include "scene/main/node.h"
 #include "scene/resources/packed_scene.h"
+#include "scene/main/node.h"
 
 class Serializer: public Node {
 	GDCLASS(Serializer, Node)
@@ -22,8 +20,6 @@ private:
 		}
 	};
 
-	// for spawn configs, server -> client. for client input configs, client -> server,
-	// server processes then manually (if valid), server -> clients.
 	struct Config {
 		const int package;
 		const int scene;
@@ -79,17 +75,15 @@ private:
 private:
 	inline static std::vector<Config> configs{};
 	inline static std::vector<SceneConfig> scene_configs{};
-	inline static int m_header_size;
+	inline static int header_size{ 0 };
 
 	Node* m_replication;
 
 private:
 	void set_header(PackedByteArray &packed_data, const Array& node_queues);
 	int get_packed_data_size(const Array& node_queues);
-	bool pack_iteration(
-		PackedByteArray &packed_data, int &byte_i, int package, const Object* const object
-	);
-	void unpack_iteration(const PackedByteArray& data, int byte_i, Node *node, const Config &config);
+	bool pack_node(PackedByteArray &packed_data, int &byte_i, const Object* const object, const Config &config);
+	bool unpack_node(const PackedByteArray& data, int &byte_i, Node *node, const Config &config);
 
 protected:
 	static void _bind_methods();

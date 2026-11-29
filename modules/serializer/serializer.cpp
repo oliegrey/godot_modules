@@ -21,7 +21,7 @@ void Serializer::_bind_methods() {
     );
 	
 	ClassDB::bind_method(D_METHOD("pack", "node_queues"), &Serializer::pack);
-	ClassDB::bind_method(D_METHOD("unpack", "packed_data", "remote_id"), &Serializer::unpack);
+	ClassDB::bind_method(D_METHOD("unpack", "packed_data"), &Serializer::unpack);
 }
 
 void Serializer::create_scene_config(
@@ -47,7 +47,7 @@ void Serializer::create_config(
     ERR_FAIL_COND(byte_sizes.size() != properties.size());
 	ERR_FAIL_COND(!Config::types_valid(types));
 	configs.push_back(Config(package, scene, properties, types, byte_sizes, is_spawned));
-	m_header_size = (static_cast<int>(configs.size()) + 7) / 8;
+	header_size = (static_cast<int>(configs.size()) + 7) / 8;
 }
 
 void Serializer::set_header(PackedByteArray &packed_data, const Array& node_queues) {
@@ -62,7 +62,7 @@ void Serializer::set_header(PackedByteArray &packed_data, const Array& node_queu
 }
 
 int Serializer::get_packed_data_size(const Array& node_queues) {
-	uint32_t packed_data_size{ m_header_size };
+	int packed_data_size{ header_size };
 	for (int package{0}; package < configs.size(); ++package) {
 		const Array& node_queue{ node_queues[package] };
 		if (node_queue.size() <= 0) { continue; }
@@ -72,11 +72,9 @@ int Serializer::get_packed_data_size(const Array& node_queues) {
 	return packed_data_size;
 }
 
-bool Serializer::pack_iteration(
-	PackedByteArray &packed_data, int &byte_i, int package, const Object* const object
+bool Serializer::pack_node(
+	PackedByteArray &packed_data, int &byte_i, const Object* const object, const Config &config
 ) {
-	ERR_FAIL_INDEX_V(package, configs.size(), false);
-	const Config &config{ configs[package] };
 	ERR_FAIL_COND_V(byte_i + config.total_bytes > packed_data.size(), false);
 	uint8_t* data{ packed_data.ptrw() };
 
@@ -131,7 +129,7 @@ PackedByteArray Serializer::pack(const Array& node_queues) {
 	packed_data.resize(get_packed_data_size(node_queues));
 	packed_data.fill(0);
 	set_header(packed_data, node_queues);
-	int byte_i{ m_header_size };
+	int byte_i{ header_size };
 
 	for (int package{0}; package < configs.size(); ++package) {
 		const Array node_queue{ node_queues[package] };
@@ -140,25 +138,25 @@ PackedByteArray Serializer::pack(const Array& node_queues) {
 		if (queue_size <= 0) { continue; }
 
 		const Config& config{ configs[package] };
-		packed_data.write[byte_i] = node_queue.size();
+		packed_data.write[byte_i] = static_cast<uint8_t>(node_queue.size());
 		++byte_i;
 
-		for (size_t node_i{0}; node_i < node_queue.size(); ++node_i) {
+		for (int node_i{0}; node_i < node_queue.size(); ++node_i) {
 			Object* object{ node_queue[node_i] };
-			ERR_FAIL_NULL_V_MSG(object, PackedByteArray(), vformat("object null for package %s", package));
-			bool is_packed{ pack_iteration(packed_data, byte_i, package, object) };
+			ERR_FAIL_NULL_V_MSG(object, PackedByteArray(), vformat("object null for package %d", package));
+			bool is_packed{ pack_node(packed_data, byte_i, package, object, config) };
 			if (!is_packed) { return PackedByteArray(); }
 		}
 	}
 	return packed_data;
 }
 
-void Serializer::unpack_iteration(
-	const PackedByteArray& packed_data, int byte_i, Node *node, const Config & config
+bool Serializer::unpack_node(
+	const PackedByteArray& packed_data, int &byte_i, Node *node, const Config & config
 ) {
 	const uint8_t* data{ packed_data.ptr() };
 
-	for (int i{ 0 }; i < config.property_count; ++i) {
+	for (int i{ 1 }; i < config.property_count; ++i) {
 		int64_t byte_size{ config.byte_sizes[i] };
 		const Vector<StringName> &property{ config.property_paths[i] };
 		const int type{ config.types[i] };
@@ -167,7 +165,7 @@ void Serializer::unpack_iteration(
 		case Variant::INT: {
 			uint64_t int_value{ 0 };
 			for (int j{ 0 }; j < byte_size; ++j)
-				int_value |= static_cast<uint32_t>(data[byte_i + j]) << (8 * j);
+				int_value |= static_cast<uint64_t>(data[byte_i + j]) << (8 * j);
 			node->set_indexed(property, int_value);
 			break;
 		}
@@ -184,35 +182,36 @@ void Serializer::unpack_iteration(
 			break;
 		}
 		default:
-			ERR_FAIL_MSG(vformat("type %d invalid (property %s)", type, property));
+			ERR_FAIL_V_MSG(false, vformat("type %d invalid (property %s)", type, property));
 		}
 
 		byte_i += byte_size;
 	}
+	return true;
 }
 
 bool Serializer::unpack(const PackedByteArray &packed_data) {
 	ERR_FAIL_COND_V_MSG(packed_data.size() < 3, false, vformat("packed_data is too small %d", packed_data.size()));
 
-	int byte_i{ m_header_size };
+	int byte_i{ header_size };
 
 	for (int64_t package = 0; package < configs.size(); ++package) {
-		const bool has_package{ (packed_data[package / 8] >> (package % 8)) & 1 };
+		const bool has_package{ ((packed_data[package / 8] >> (package % 8)) & 1) != 0 };
 		if (!has_package) {
 			continue;
 		} 
 
-		Config config{ configs[package] };
+		const Config &config{ configs[package] };
 		const int stack_size{ packed_data[byte_i] };
 		++byte_i;
 
 		ERR_FAIL_COND_V_MSG(byte_i + stack_size * config.total_bytes > packed_data.size(), false, "not enough data provided");
 
-		for (size_t node_i{0}; node_i < stack_size; ++node_i) {
-			const int id_byte_size{ config.byte_sizes[node_i] };
-			int node_id{ 0 };
+		for (int node_i{0}; node_i < stack_size; ++node_i) {
+			const int id_byte_size{ config.byte_sizes[0] };
+			uint32_t node_id{ 0 };
 			for (int i{ 0 }; i < id_byte_size; ++i) {
-				node_id |= packed_data[byte_i + i] << 8 * i;
+				node_id |= static_cast<uint32_t>(packed_data[byte_i + i]) << (8 * i);
 			}
 			byte_i += id_byte_size;
 
@@ -223,7 +222,10 @@ bool Serializer::unpack(const PackedByteArray &packed_data) {
 				return false;
 			}
 
-			unpack_iteration(packed_data, byte_i, node, config);
+			const bool node_unpacked{ unpack_node(packed_data, byte_i, node, config) };
+			if (!node_unpacked) {
+				return false;
+			}
 		}
 	}
 	ERR_FAIL_COND_V_MSG(byte_i != packed_data.size(), false, vformat("%d unconsumed bytes", packed_data.size() - byte_i));
