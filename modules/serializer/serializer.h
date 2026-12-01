@@ -4,10 +4,12 @@
 
 #include "core/variant/variant.h"
 #include "scene/resources/packed_scene.h"
-#include "scene/main/node.h"
+#include "core/object/class_db.h"
+#include "core/object/script_language.h"
+#include "core/io/resource_loader.h"
 
-class Serializer: public Node {
-	GDCLASS(Serializer, Node)
+class Serializer: public Object {
+	GDCLASS(Serializer, Object)
 
 private:
 	struct SceneConfig {
@@ -41,7 +43,7 @@ private:
 		) :
 			package{ p_package },
 			scene{ p_scene },
-			property_count{ p_properties.size() },
+			property_count{ static_cast<int>(p_properties.size()) },
 			types{ p_types },
 			byte_sizes{ p_byte_sizes },
 			is_spawned{ p_is_spawned },
@@ -77,13 +79,14 @@ private:
 	inline static std::vector<SceneConfig> scene_configs{};
 	inline static int header_size{ 0 };
 
-	Node* m_replication;
-
 private:
-	void set_header(PackedByteArray &packed_data, const Array& node_queues);
-	int get_packed_data_size(const Array& node_queues);
-	bool pack_node(PackedByteArray &packed_data, int &byte_i, const Object* const object, const Config &config);
-	bool unpack_node(const PackedByteArray& data, int &byte_i, Node *node, const Config &config);
+	static void set_header(PackedByteArray &packed_data, const Array& node_queues);
+	static int get_packed_data_size(const Array& node_queues);
+	static bool pack_node(PackedByteArray &packed_data, int &byte_i, const Object* const object, const Config &config);
+	static bool unpack_node(const PackedByteArray& data, int &byte_i, Node *node, const Config &config);
+	static void get_class_props(const StringName &cls, List<PropertyInfo> &r_props);
+	static bool find_prop(const List<PropertyInfo> &props, const StringName &name, PropertyInfo &r_prop);
+	static bool debug_ensure_properties_exist();
 
 protected:
 	static void _bind_methods();
@@ -99,6 +102,6 @@ public:
 		bool _is_spawned
 	);
 
-	PackedByteArray pack(const Array& node_queues);
-	bool unpack(const PackedByteArray &packed_data);
+	static PackedByteArray pack(const Array& node_queues);
+	static bool unpack(const PackedByteArray &packed_data);
 };

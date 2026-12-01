@@ -20,8 +20,8 @@ void Serializer::_bind_methods() {
         &Serializer::create_config
     );
 	
-	ClassDB::bind_method(D_METHOD("pack", "node_queues"), &Serializer::pack);
-	ClassDB::bind_method(D_METHOD("unpack", "packed_data"), &Serializer::unpack);
+	ClassDB::bind_static_method("Serializer", D_METHOD("pack", "node_queues"), &Serializer::pack);
+	ClassDB::bind_static_method("Serializer", D_METHOD("unpack", "packed_data"), &Serializer::unpack);
 }
 
 void Serializer::create_scene_config(
@@ -46,6 +46,7 @@ void Serializer::create_config(
     ERR_FAIL_COND(types.size() != properties.size());
     ERR_FAIL_COND(byte_sizes.size() != properties.size());
 	ERR_FAIL_COND(!Config::types_valid(types));
+	ERR_FAIL_COND(debug_ensure_properties_exist());
 	configs.push_back(Config(package, scene, properties, types, byte_sizes, is_spawned));
 	header_size = (static_cast<int>(configs.size()) + 7) / 8;
 }
@@ -76,7 +77,7 @@ bool Serializer::pack_node(
 	PackedByteArray &packed_data, int &byte_i, const Object* const object, const Config &config
 ) {
 	ERR_FAIL_COND_V(byte_i + config.total_bytes > packed_data.size(), false);
-	uint8_t* data{ packed_data.ptrw() };
+	uint8_t* data_ptr{ packed_data.ptrw() };
 
 	for (int i{0}; i < config.property_count; ++i) {
 		int64_t byte_size{ config.byte_sizes[i] };
@@ -93,19 +94,19 @@ bool Serializer::pack_node(
 		switch (config.types[i]) {
 		case Variant::INT: {
 			uint64_t int_value{ static_cast<uint64_t>(value) };
-			memcpy(data + byte_i, &int_value, byte_size);
+			memcpy(data_ptr + byte_i, &int_value, byte_size);
 			break;
 		}
 		case Variant::STRING: {
 			String str_value{ value };
 			int64_t max_size{ MIN(str_value.length(), byte_size) };
-			memcpy(data + byte_i, str_value.utf8().get_data(), max_size);
+			memcpy(data_ptr + byte_i, str_value.utf8().get_data(), max_size);
 			break;
 		}
 		case Variant::PACKED_BYTE_ARRAY: {
 			PackedByteArray pba_value = value.operator PackedByteArray();
 			int64_t max_size{MIN(pba_value.size(), byte_size)};
-			memcpy(data + byte_i, pba_value.ptr(), max_size);
+			memcpy(data_ptr + byte_i, pba_value.ptr(), max_size);
 			break;
 		}
 		default:
@@ -123,7 +124,10 @@ bool Serializer::pack_node(
 
 PackedByteArray Serializer::pack(const Array& node_queues) {
 	ERR_FAIL_COND_V_MSG(configs.size() <= 0, PackedByteArray(), "m_configs is empty. did save_configs work?");
-	ERR_FAIL_COND_V_MSG(node_queues.size() != configs.size(), PackedByteArray(), vformat("node_queues.size() %d != m_configs.size() %d", node_queues.size(), configs.size()));
+	ERR_FAIL_COND_V_MSG(
+		node_queues.size() != configs.size(), PackedByteArray(),
+		vformat("node_queues.size() %d != m_configs.size() %d", node_queues.size(), static_cast<int>(configs.size()))
+	);
 
 	PackedByteArray packed_data{};
 	packed_data.resize(get_packed_data_size(node_queues));
@@ -144,7 +148,7 @@ PackedByteArray Serializer::pack(const Array& node_queues) {
 		for (int node_i{0}; node_i < node_queue.size(); ++node_i) {
 			Object* object{ node_queue[node_i] };
 			ERR_FAIL_NULL_V_MSG(object, PackedByteArray(), vformat("object null for package %d", package));
-			bool is_packed{ pack_node(packed_data, byte_i, package, object, config) };
+			bool is_packed{ pack_node(packed_data, byte_i, object, config) };
 			if (!is_packed) { return PackedByteArray(); }
 		}
 	}
@@ -154,7 +158,7 @@ PackedByteArray Serializer::pack(const Array& node_queues) {
 bool Serializer::unpack_node(
 	const PackedByteArray& packed_data, int &byte_i, Node *node, const Config & config
 ) {
-	const uint8_t* data{ packed_data.ptr() };
+	const uint8_t* data_ptr{ packed_data.ptr() };
 
 	for (int i{ 1 }; i < config.property_count; ++i) {
 		int64_t byte_size{ config.byte_sizes[i] };
@@ -165,19 +169,19 @@ bool Serializer::unpack_node(
 		case Variant::INT: {
 			uint64_t int_value{ 0 };
 			for (int j{ 0 }; j < byte_size; ++j)
-				int_value |= static_cast<uint64_t>(data[byte_i + j]) << (8 * j);
+				int_value |= static_cast<uint64_t>(data_ptr[byte_i + j]) << (8 * j);
 			node->set_indexed(property, int_value);
 			break;
 		}
 		case Variant::STRING: {
-			const char *first_char{ reinterpret_cast<const char*>(data + byte_i) };
+			const char *first_char{ reinterpret_cast<const char*>(data_ptr + byte_i) };
 			node->set_indexed(property, String::utf8(first_char, byte_size));
 			break;
 		}
 		case Variant::PACKED_BYTE_ARRAY: {
 			PackedByteArray pba_value;
 			pba_value.resize(byte_size);
-			memcpy(pba_value.ptrw(), data + byte_i, byte_size);
+			memcpy(pba_value.ptrw(), data_ptr + byte_i, byte_size);
 			node->set_indexed(property, pba_value);
 			break;
 		}
@@ -195,7 +199,7 @@ bool Serializer::unpack(const PackedByteArray &packed_data) {
 
 	int byte_i{ header_size };
 
-	for (int64_t package = 0; package < configs.size(); ++package) {
+	for (int64_t package = 0; package < static_cast<int64_t>(configs.size()); ++package) {
 		const bool has_package{ ((packed_data[package / 8] >> (package % 8)) & 1) != 0 };
 		if (!has_package) {
 			continue;
@@ -230,4 +234,88 @@ bool Serializer::unpack(const PackedByteArray &packed_data) {
 	}
 	ERR_FAIL_COND_V_MSG(byte_i != packed_data.size(), false, vformat("%d unconsumed bytes", packed_data.size() - byte_i));
 	return true;
+}
+
+void Serializer::get_class_props(const StringName &cls, List<PropertyInfo> &r_props) {
+	r_props.clear();
+	if (cls == StringName()) {
+		return;
+	}
+	if (ClassDB::class_exists(cls)) {
+		ClassDB::get_property_list(cls, &r_props);
+		return;
+	}
+	if (ScriptServer::is_global_class(cls)) {
+		Ref<Script> script = ResourceLoader::load(ScriptServer::get_global_class_path(cls));
+		if (script.is_valid()) {
+			script->get_script_property_list(&r_props);
+		}
+	}
+}
+
+bool Serializer::find_prop(const List<PropertyInfo> &props, const StringName &name, PropertyInfo &r_prop) {
+	for (const PropertyInfo &p : props) {
+		if (p.name == name) {
+			r_prop = p;
+			return true;
+		}
+	}
+	return false;
+}
+
+bool Serializer::debug_ensure_properties_exist() {
+	bool all_base_found{ true };
+
+	for (const Config &config : configs) {
+		ERR_FAIL_NULL_V(config.scene_config, false);
+		Node *node{ config.scene_config->packed_scene->instantiate() };
+		ERR_CONTINUE_MSG(node == nullptr, vformat("failed to instantiate scene %d", config.scene));
+
+		for (int i{0}; i < config.property_count; ++i) {
+			const Vector<StringName> &segs{ config.property_paths[i] };
+
+			// full path string, for messages
+			String full_path;
+			for (int s{0}; s < segs.size(); ++s) {
+				if (s > 0) { full_path += ":"; }
+				full_path += String(segs[s]);
+			}
+
+			List<PropertyInfo> props;
+			node->get_property_list(&props);
+			String path;
+
+			for (int s{0}; s < segs.size(); ++s) {
+				if (s > 0) { path += ":"; }
+				path += String(segs[s]);
+
+				// type unresolvable further - trust engine
+				if (props.is_empty()) { break; }
+
+				PropertyInfo prop;
+				if (!find_prop(props, segs[s], prop)) {
+					const String msg{ vformat(
+						"%s property %s from %s not found for package %d (scene %d)",
+						s == 0 ? "base" : "sub", path, full_path, config.package, config.scene
+					) };
+					if (s == 0) {
+						ERR_PRINT(msg);
+						all_base_found = false;
+					} else {
+						WARN_PRINT(msg);
+					}
+					break;
+				}
+
+				// resolve the next level's properties
+				StringName next_class{ prop.class_name };
+				if (next_class == StringName() && prop.hint == PROPERTY_HINT_RESOURCE_TYPE) {
+					next_class = StringName(prop.hint_string);
+				}
+				get_class_props(next_class, props);
+			}
+		}
+		memdelete(node);
+	}
+	return all_base_found;
 }
