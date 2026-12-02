@@ -5,7 +5,7 @@
 
 void Draw::_bind_methods() {
 	ClassDB::bind_static_method(
-		"Draw", D_METHOD("initialize", "layers", "grid_size", "_tile_dug_action"),
+		"Draw", D_METHOD("initialize", "stream_column_layers", "grid_size", "_tile_dug_action"),
 		&Draw::initialize
 	);
 
@@ -16,49 +16,60 @@ void Draw::_bind_methods() {
 	ClassDB::bind_static_method("Draw", D_METHOD("dig_gpos", "w_gpos"), &Draw::dig_gpos);
 	ClassDB::bind_static_method("Draw", D_METHOD("dig_rect", "w_rect"), &Draw::dig_rect);
 
+	ClassDB::bind_static_method(
+		"Draw",
+		D_METHOD("get_column_layers", "stream_gpos_x"),
+		&Draw::get_column_layers
+	);
+
 	BIND_ENUM_CONSTANT(SET_DUG);
 	BIND_ENUM_CONSTANT(DELETE);
 	BIND_ENUM_CONSTANT(PASS);
 }
 
 Ref<Draw> Draw::initialize(
-	const TypedArray<TileMapLayer> &_layers,
-	const Vector2i _grid_size,
-	PackedInt32Array _tile_dug_action // default is ADD_DUG
+	const TypedArray<Array> &_stream_column_layers, const Vector2i _grid_size
 ) {
-	ERR_FAIL_COND_V_MSG(
-		_tile_dug_action.size() != Tile::MAX_TILE, Ref<Draw>(),
-		vformat(
-			"_tile_dug_action must have one entry for each tile (size %s/%s)",
-			_tile_dug_action.size(), Tile::MAX_TILE
-		)
-	);
 	Ref<Draw> draw;
 	draw.instantiate();
 
-	ERR_FAIL_COND_V_MSG(_layers.is_empty(), Ref<Draw>(), "layers is empty");
+	ERR_FAIL_COND_V_MSG(_stream_column_layers.is_empty(), Ref<Draw>(), "_stream_column_layers is empty");
 	ERR_FAIL_COND_V_MSG(_grid_size.x <= 0 && _grid_size.y <= 0, Ref<Draw>(), "_grid_size area equals zero");
 
-	for (int i = 0; i < _layers.size(); i++) {
-		draw->layers.push_back(Object::cast_to<TileMapLayer>(_layers[i]));
+	draw->stream_column_layers.resize(_stream_column_layers.size());
+	for (int i{ 0 }; i < _stream_column_layers.size(); i++) {
+		const Array &column_layers{ _stream_column_layers[i] };
+		for (int j{ 0 }; j < column_layers.size(); ++j) {
+			draw->stream_column_layers[i].push_back(
+				Object::cast_to<TileMapLayer>(column_layers[j])
+			);
+		}
 	}
 	draw->cell_count = _grid_size.x * _grid_size.y;
 	draw->grid_size = _grid_size;
-	tile_dug_action.resize(Tile::MAX_TILE);
-	for (int i{ 0 }; i < Tile::MAX_TILE; ++i) {
-		int dug_action_i{ _tile_dug_action[i] };
-		DugAction dug_action{ static_cast<DugAction>(dug_action_i) };
-		tile_dug_action[i] = dug_action;
-	}
 	return draw;
 }
 
+TypedArray<TileMapLayer*> Draw::get_column_layers(const int64_t stream_gpos_x) {
+	for (TypedArray<TileMapLayer*> column_layers : stream_column_layers) {
+		TileMapLayer* tm_layer{ Object::cast_to<TileMapLayer>(column_layers[0]) };
+		if (tm_layer->get_global_position().x / grid_size.x == stream_gpos_x) {
+			return column_layers;
+		}
+	}
+	return TypedArray<TileMapLayer>();
+}
+
 void Draw::segment(
+	const int64_t stream_gpos_x,
 	const int64_t w_seg,
 	const PackedInt64Array &drawn_indexes,
 	const PackedByteArray &tile_data,
 	Ref<BitGrid2D> dug_bitgrid
 ) {
+	const TypedArray<TileMapLayer*> column_layers{ get_column_layers(stream_gpos_x) };
+	TileMapLayer *background_layer{ Object::cast_to<TileMapLayer>(column_layers[Tile::BACKGROUND]) };
+
 	for (int64_t bits : drawn_indexes) {
 		if (bits == -1) { // end reached
 			break;
@@ -72,8 +83,7 @@ void Draw::segment(
 			const DugAction dug_action{ tile_dug_action[tile_i] };
 
 			if (dug_action == DugAction::SET_DUG) {
-				static TileMapLayer *background_layer{ layers[Tile::BACKGROUND] };
-				static const Vector2i dug_atlas_coords{ Tile::get_tile(Tile::DUG)->get_atlas_coords() }; 
+				const Vector2i dug_atlas_coords{ Tile::get_tile(Tile::DUG)->get_atlas_coords() }; 
 				const Vector2i gpos{
 					static_cast<int32_t>((bits >> 16) & 0xFFFF),
 					static_cast<int32_t>((bits >> 32) & 0xFFFF)
@@ -86,8 +96,8 @@ void Draw::segment(
 			}
 		}
 
-		ERR_FAIL_INDEX(layers_i, layers.size());
-		TileMapLayer *layer{ layers[seg_cell_i / cell_count] };
+		ERR_FAIL_INDEX(layers_i, column_layers.size());
+		TileMapLayer *layer{ Object::cast_to<TileMapLayer>(column_layers[seg_cell_i / cell_count]) };
 
 		Ref<Tile> tile{ Tile::get_tile(tile_i) };
 		if (tile == Ref<Tile>()) {
@@ -109,8 +119,8 @@ void Draw::dig_gpos(const Vector2i &w_gpos) {
 	static const Vector2i dug_atlas_coord{
 		Tile::get_tile(Tile::DUG)->get_atlas_coords()
 	};
-
-	TileMapLayer *background_layer{ layers[Tile::BACKGROUND] };
+	const TypedArray<TileMapLayer*> column_layers{ get_column_layers(stream_gpos_x) };
+	TileMapLayer *background_layer{ Object::cast_to<TileMapLayer>(column_layers[Tile::BACKGROUND]) };
 
 	for (int layer_i{ 0 }; layer_i < Tile::MAX_LAYER; ++layer_i) {
 		TileMapLayer *layer{ layers[layer_i] };
