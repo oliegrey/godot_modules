@@ -9,26 +9,33 @@ class Tile;
 class Draw : public RefCounted {
 	GDCLASS(Draw, RefCounted);
 
-public:
-	enum DugAction { SET_DUG, DELETE, PASS };
+private:
+	inline static LocalVector<LocalVector<TileMapLayer*>> stream_column_layers;
+	inline static Vector2i m_segment_grid_size;
+	inline static Vector2i m_stream_grid_size;
+	inline static int m_segment_cell_count;
 
 private:
-	inline static LocalVector<DugAction> tile_dug_action;
-	inline static LocalVector<TypedArray<TileMapLayer*>> stream_column_layers;
-	inline static Vector2i grid_size;
-	inline static int cell_count;
+	static TypedArray<TileMapLayer> get_column_layers(
+		const LocalVector<TileMapLayer *> &column_layers
+	);
 
 protected:
 	static void _bind_methods();
 
 public:
-	static Ref<Draw> initialize(
-		const TypedArray<Array> &_layers, const Vector2i _grid_size
+	static void initialize(
+		TypedArray<Array> p_stream_column_layers,
+		const Vector2i m_segment_grid_size,
+		const Vector2i m_stream_grid_size
 	);
 
-	static TypedArray<TileMapLayer*> get_column_layers(const int64_t stream_gpos_x);
+	static TypedArray<Array> get_stream_column_layers();
+	static TypedArray<TileMapLayer> _get_column_layers_at_gpos(const int64_t stream_gpos_x);
+	static LocalVector<TileMapLayer*> get_column_layers_at_gpos(const int64_t stream_gpos_x);
 
-	void segment(
+
+	static void segment(
 		const int64_t stream_gpos_x,
 		const int64_t w_seg,
 		const PackedInt64Array &drawn_indexes,
@@ -41,5 +48,3 @@ public:
 
 	static void try_foreground(Ref<Tile> base_tile, const Vector2i &w_gpos);
 };
-
-VARIANT_ENUM_CAST(Draw::DugAction);
