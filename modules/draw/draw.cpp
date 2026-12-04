@@ -2,6 +2,7 @@
 
 #include "modules/tile/tile.h"
 #include "modules/bit_grid_2d/bit_grid_2d.h"
+#include "modules/pcg/pcg.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
 
@@ -100,30 +101,24 @@ LocalVector<TileMapLayer*> Draw::get_column_layers_at_gpos(const int64_t stream_
 	return LocalVector<TileMapLayer*>();
 }
 
-
-
 void Draw::segment(
-	const int64_t stream_gpos_x,
-	const int64_t w_seg,
-	const PackedInt64Array &drawn_indexes,
-	const PackedByteArray &tile_data,
-	Ref<BitGrid2D> dug_bitgrid
+	int64_t stream_gpos_x, int64_t w_seg, Ref<PCG> pcg, Ref<BitGrid2D> dug_bitgrid
 ) {
 	const LocalVector<TileMapLayer*> column_layers{ get_column_layers_at_gpos(stream_gpos_x) };
 	TileMapLayer *background_layer{ Object::cast_to<TileMapLayer>(column_layers[Tile::BACKGROUND]) };
 
-	for (int64_t bits : drawn_indexes) {
+	for (int64_t bits : pcg->drawn_indexes) {
 		if (bits == -1) { // end reached
 			break;
 		}
 
 		const int64_t seg_cell_i{ bits & 0xFFFF };
-		const int64_t tile_i{ tile_data[seg_cell_i] };
+		const int64_t tile_i{ pcg->tile_data[seg_cell_i] };
 		const int64_t layers_i{ seg_cell_i / m_segment_cell_count };
 
 		if (
 			dug_bitgrid->is_cell_i_set(seg_cell_i % m_segment_cell_count)
-			&& tile_data[Tile::INTERACTABLE] == 255 // not an interactable
+			&& pcg->tile_data[Tile::INTERACTABLE] == 255 // not an interactable
 		) {
 			const Vector2i dug_atlas_coords{ Tile::get_tile(Tile::DUG)->get_atlas_coords() }; 
 			const Vector2i gpos{
@@ -131,12 +126,6 @@ void Draw::segment(
 				static_cast<int32_t>((bits >> 32) & 0xFFFF)
 			};
 			background_layer->set_cell(gpos, 0, dug_atlas_coords);
-
-			// if layer_name that spawns mirror then spawn
-
-			// if tile being dug is linked to another tile gpos being dug, dig that tile too
-			// maybe link so we can set tiles directly too i.e. dig this material and 3 lava spawn
-			// or 3 robots
 		}
 
 		ERR_FAIL_INDEX(layers_i, column_layers.size());

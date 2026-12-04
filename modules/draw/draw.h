@@ -5,6 +5,7 @@
 
 class BitGrid2D;
 class Tile;
+class PCG;
 
 class Draw : public RefCounted {
 	GDCLASS(Draw, RefCounted);
@@ -36,11 +37,7 @@ public:
 
 
 	static void segment(
-		const int64_t stream_gpos_x,
-		const int64_t w_seg,
-		const PackedInt64Array &drawn_indexes,
-		const PackedByteArray &tile_data,
-		Ref<BitGrid2D> dug_bitgrid
+		int64_t stream_gpos_x, int64_t w_seg, Ref<PCG> pcg, Ref<BitGrid2D> dug_bitgrid
 	);
 
 	static void dig_gpos(const Vector2i &w_gpos);

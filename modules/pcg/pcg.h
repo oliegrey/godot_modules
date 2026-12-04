@@ -3,6 +3,7 @@
 #include "core/object/ref_counted.h"
 #include "modules/subgrid_probe/subgrid_probe.h"
 #include "modules/tile/tile.h"
+#include <unordered_map>
 
 class BitGrid2D;
 class RandomNumberGenerator;
@@ -23,6 +24,7 @@ private:
 public:
 	Ref<BitGrid2D> generative_occupancy;
 	PackedByteArray tile_data;
+	std::unordered_map<uint16_t, uint32_t> linked_tiles; // segment_cell_i: 
 	PackedByteArray anchor_dist_data; // to find the anchor of larger tiles
 	PackedInt64Array drawn_indexes; // client only
 	int drawn_indexes_i{ 0 };
