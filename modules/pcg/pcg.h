@@ -61,6 +61,8 @@ public:
 	int get_drawn_indexes_i() const { return drawn_indexes_i; }
 	int get_used_cell_count() const { return used_cell_count; }
 
+	static void register_callback(int tile_i, Callable callable);
+
 	void add_cell_i(
 		int layer_cell_i,
 		int cell_i,
