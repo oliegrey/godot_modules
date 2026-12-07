@@ -24,13 +24,11 @@ void Draw::_bind_methods() {
 		&Draw::_get_column_layers_at_gpos
 	);
 	ClassDB::bind_static_method(
-		"Draw", D_METHOD(
-			"segment", "stream_gpos_x", "w_seg", "drawn_indexes", "tile_data", "dug_bitgrid"
-		),
+		"Draw", D_METHOD("segment", "stream_gpos_x", "p_seg", "pcg", "dug_bitgrid"),
 		&Draw::segment
 	);
-	ClassDB::bind_static_method("Draw", D_METHOD("dig_gpos", "w_gpos"), &Draw::dig_gpos);
-	ClassDB::bind_static_method("Draw", D_METHOD("dig_rect", "w_rect"), &Draw::dig_rect);
+	ClassDB::bind_static_method("Draw", D_METHOD("dig_gpos", "p_gpos", "pcg"), &Draw::dig_gpos);
+	ClassDB::bind_static_method("Draw", D_METHOD("dig_rect", "p_rect", "pcg"), &Draw::dig_rect);
 }
 
 void Draw::initialize(
@@ -41,7 +39,7 @@ void Draw::initialize(
 	Ref<Draw> draw;
 	draw.instantiate();
 
-	ERR_FAIL_COND_MSG(segment_grid_size.x <= 0 && segment_grid_size.y <= 0, "segment_grid_size area == 0");
+	ERR_FAIL_COND_MSG(segment_grid_size.x <= 0 || segment_grid_size.y <= 0, "segment_grid_size area == 0");
 	draw->m_segment_cell_count = segment_grid_size.x * segment_grid_size.y;
 	draw->m_segment_grid_size = segment_grid_size;
 
@@ -55,7 +53,7 @@ void Draw::initialize(
 		Array stream_column{ p_stream_column_layers[column_i] };
 		stream_column_layers[column_i].resize(stream_column.size());
 
-		for (int tml_i{ 0 }; tml_i < stream_column_layers[column_i].size(); ++tml_i) {
+		for (uint32_t tml_i{ 0 }; tml_i < stream_column_layers[column_i].size(); ++tml_i) {
 			TileMapLayer *tm_layer{ Object::cast_to<TileMapLayer>(stream_column[tml_i]) };
 			ERR_CONTINUE(tm_layer == nullptr);
 			gi->add_child(tm_layer);
@@ -92,8 +90,9 @@ TypedArray<TileMapLayer> Draw::_get_column_layers_at_gpos(const int64_t stream_g
 
 LocalVector<TileMapLayer*> Draw::get_column_layers_at_gpos(const int64_t stream_gpos_x) {
 	for (LocalVector<TileMapLayer*> column_layers : stream_column_layers) {
-		int64_t tml_global_position{ column_layers[0]->get_global_position().x };
-		int64_t tml_stream_gpos_x{ tml_global_position / m_segment_grid_size.x };
+		real_t tml_global_position{ column_layers[0]->get_global_position().x };
+		static const real_t segment_size_x{ static_cast<real_t>(m_segment_grid_size.x * Tile::BASE_SIZE) };
+		int64_t tml_stream_gpos_x{ static_cast<int64_t>(tml_global_position / segment_size_x) };
 		if (tml_stream_gpos_x == stream_gpos_x) {
 			return column_layers;
 		}
@@ -102,23 +101,31 @@ LocalVector<TileMapLayer*> Draw::get_column_layers_at_gpos(const int64_t stream_
 }
 
 void Draw::segment(
-	int64_t stream_gpos_x, int64_t w_seg, Ref<PCG> pcg, Ref<BitGrid2D> dug_bitgrid
+	int64_t stream_gpos_x, int64_t p_seg, Ref<PCG> pcg, Ref<BitGrid2D> dug_bitgrid
 ) {
 	const LocalVector<TileMapLayer*> column_layers{ get_column_layers_at_gpos(stream_gpos_x) };
 	TileMapLayer *background_layer{ Object::cast_to<TileMapLayer>(column_layers[Tile::BACKGROUND]) };
+	TileMapLayer *foreground_layer{ Object::cast_to<TileMapLayer>(column_layers[Tile::FOREGROUND]) };
 
 	for (int64_t bits : pcg->drawn_indexes) {
 		if (bits == -1) { // end reached
 			break;
 		}
 
-		const int64_t seg_cell_i{ bits & 0xFFFF };
-		const int64_t tile_i{ pcg->tile_data[seg_cell_i] };
-		const int64_t layers_i{ seg_cell_i / m_segment_cell_count };
+		const int64_t layer_seg_cell_i{ bits & 0xFFFF };
+		const int64_t tile_i{ pcg->tile_data[layer_seg_cell_i] };
+		ERR_FAIL_COND(tile_i == 255);
+		const int64_t layers_i{ layer_seg_cell_i / m_segment_cell_count };
+
+		const int64_t seg_cell_i{ layer_seg_cell_i % m_segment_cell_count };
+		const Vector2i seg_gpos{
+			static_cast<int32_t>(seg_cell_i % m_segment_grid_size.x),
+			static_cast<int32_t>(seg_cell_i / m_segment_grid_size.x)
+		};
 
 		if (
-			dug_bitgrid->is_cell_i_set(seg_cell_i % m_segment_cell_count)
-			&& pcg->tile_data[Tile::INTERACTABLE] == 255 // not an interactable
+			dug_bitgrid->is_cell_i_set(layer_seg_cell_i % m_segment_cell_count)
+			&& pcg->tile_data[layer_seg_cell_i] == 255 // nothing on interactable layer
 		) {
 			const Vector2i dug_atlas_coords{ Tile::get_tile(Tile::DUG)->get_atlas_coords() }; 
 			const Vector2i gpos{
@@ -126,78 +133,63 @@ void Draw::segment(
 				static_cast<int32_t>((bits >> 32) & 0xFFFF)
 			};
 			background_layer->set_cell(gpos, 0, dug_atlas_coords);
+			continue;
 		}
 
 		ERR_FAIL_INDEX(layers_i, column_layers.size());
-		TileMapLayer *layer{ Object::cast_to<TileMapLayer>(column_layers[seg_cell_i / m_segment_cell_count]) };
+		TileMapLayer *layer{ Object::cast_to<TileMapLayer>(column_layers[layers_i]) };
 
 		Ref<Tile> tile{ Tile::get_tile(tile_i) };
-		if (tile == Ref<Tile>()) {
-			continue;
-		}
 
 		const Vector2i gpos{
 			static_cast<int32_t>((bits >> 16) & 0xFFFF),
 			static_cast<int32_t>((bits >> 32) & 0xFFFF)
 		};
 		layer->set_cell(gpos, 0, tile->get_atlas_coords());
-		try_foreground(tile, gpos);
+		add_foreground(foreground_layer, tile, gpos);
 	}
 }
+
+
+//// do the linked tiles so there is an immediate update..
+//// and seperately for tile data so new segment loads are correct and server correct
+//// should also do a quick check for each dig bitmap when loading a segment for links
 
 // digs every layer's tile at a single world grid position.
 // returns true if at least one tile was dug.
-void Draw::dig_gpos(const Vector2i &w_gpos) {
-	static const Vector2i dug_atlas_coord{
-		Tile::get_tile(Tile::DUG)->get_atlas_coords()
-	};
-	const TypedArray<TileMapLayer*> column_layers{ get_column_layers(stream_gpos_x) };
-	TileMapLayer *background_layer{ Object::cast_to<TileMapLayer>(column_layers[Tile::BACKGROUND]) };
+void Draw::dig_gpos(const int stream_gpos_x, const Vector2i &p_gpos) {
+	const LocalVector<TileMapLayer*> column_layers{ get_column_layers_at_gpos(stream_gpos_x) };
 
+	// erase everything
 	for (int layer_i{ 0 }; layer_i < Tile::MAX_LAYER; ++layer_i) {
-		TileMapLayer *layer{ layers[layer_i] };
-		const Tile::Layer layer_e{ static_cast<Tile::Layer>(layer_i) };
-		const Vector2i atlas_coords{ layer->get_cell_atlas_coords(w_gpos) };
-		Ref<Tile> tile{ Tile::get_atlas_coord_tile(layer_e, atlas_coords) };
-
-		if (tile == Ref<Tile>()) {
-			continue;
-		}
-
-		const int64_t tile_i{ tile->tile };
-		const DugAction dug_action{ tile_dug_action[tile_i] };
-
-		if (dug_action == DugAction::PASS) {
-			continue;
-		}
-
-		if (dug_action == DugAction::SET_DUG) {
-			background_layer->set_cell(w_gpos, 0, dug_atlas_coord);
-		}
-
-		if (layer != background_layer) {
-			layer->set_cell(w_gpos);
-		}
-
-		try_foreground(tile, w_gpos);
+		TileMapLayer *layer{ column_layers[layer_i] };
+		layer->set_cell(p_gpos);                                                                                                                                       
 	}
+
+	// set the background to dug
+	static const Ref<Tile> dug_tile{ Tile::get_tile(Tile::DUG) };
+	static const Vector2i dug_atlas_coord{ Tile::get_tile(Tile::DUG)->get_atlas_coords() };
+	TileMapLayer *background{ Object::cast_to<TileMapLayer>(column_layers[Tile::BACKGROUND]) };
+	background->set_cell(p_gpos, 0, dug_atlas_coord);
+	TileMapLayer *foreground{ Object::cast_to<TileMapLayer>(column_layers[Tile::FOREGROUND]) };
+	add_foreground(foreground, dug_tile, p_gpos);
 }
 
-void Draw::dig_rect(const Rect2i &w_rect) {
-	const Vector2i rect_end{ w_rect.position + w_rect.size };
-
-	for (int y{ w_rect.position.y }; y < rect_end.y; ++y) {
-		for (int x{ w_rect.position.x }; x < rect_end.x; ++x) {
-			dig_gpos(Vector2i{ x, y });
+void Draw::dig_rect(int stream_gpos_x, const Rect2i &p_rect) {
+	const Vector2i rect_end{ p_rect.position + p_rect.size };
+	for (int y{ p_rect.position.y }; y < rect_end.y; ++y) {
+		for (int x{ p_rect.position.x }; x < rect_end.x; ++x) {
+			dig_gpos(stream_gpos_x, Vector2i{ x, y });
 		}
 	}
 }
 
-void Draw::try_foreground(Ref<Tile> base_tile, const Vector2i &w_gpos) {
+void Draw::add_foreground(
+	TileMapLayer *foreground_layer, Ref<Tile> base_tile, const Vector2i &p_gpos
+) {
 	Ref<Tile> foreground_tile{ base_tile->get_foreground() };
 	if (foreground_tile != Ref<Tile>()) {
-		static TileMapLayer *foreground_layer{ layers[Tile::FOREGROUND] };
 		Vector2i foreground_atlas_coords{ foreground_tile->get_atlas_coords() };
-		foreground_layer->set_cell(w_gpos, 0, foreground_atlas_coords);
+		foreground_layer->set_cell(p_gpos, 0, foreground_atlas_coords);
 	}
 }

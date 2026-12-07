@@ -7,7 +7,7 @@ void PCG::_bind_methods() {
 		"PCG", D_METHOD("initialize", "segment_grid_size", "is_server"), &PCG::initialize
 	);
 	ClassDB::bind_static_method("PCG", D_METHOD("create", "w_seg"), &PCG::create);
-
+	
 	ClassDB::bind_method(D_METHOD("get_generative_occupancy"), &PCG::get_generative_occupancy);
 	ClassDB::bind_method(D_METHOD("get_tile_data"), &PCG::get_tile_data);
 	ClassDB::bind_method(D_METHOD("get_drawn_indexes"), &PCG::get_drawn_indexes);
@@ -15,6 +15,13 @@ void PCG::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_used_cell_count"), &PCG::get_used_cell_count);
 	ClassDB::bind_method(D_METHOD("clear_occupancy"), &PCG::clear_occupancy);
 	ClassDB::bind_method(D_METHOD("get_anchor_dist_data"), &PCG::get_anchor_dist_data);
+
+	ClassDB::bind_method(D_METHOD("update_seg_gpos", "seg_gpos", "tile_i"), &PCG::update_seg_gpos);
+
+	ClassDB::bind_method(
+		D_METHOD("add_gpos_link", "seg_gpos", "linked_seg_gpos", "tile_i"), &PCG::add_gpos_link
+	);
+	ClassDB::bind_method(D_METHOD("get_gpos_link", "seg_gpos"), &PCG::get_gpos_link);
 
 	ClassDB::bind_method(
 		D_METHOD("add_cell_i", "layer_cell_i", "cell_i", "tile_i", "seg_gpos", "add_occupancy", "anchor_dist"),
@@ -144,6 +151,11 @@ int PCG::get_cell_i(Vector2i seg_gpos) {
 	return seg_gpos.y * m_seg_grid_size.x + seg_gpos.x;
 }
 
+void PCG::update_seg_gpos(Vector2i seg_gpos, int tile_i) {
+	int layer_i{ Tile::get_tile(tile_i)->layer };
+	add_gpos_tile(layer_i, tile_i, seg_gpos, false); // overwrites for layer in gpos
+}
+
 void PCG::add_tile_data(int layer_cell_i, int tile_i) {
 	tile_data.set(layer_cell_i, tile_i);
 }
@@ -175,6 +187,35 @@ void PCG::add_drawn_index(int layer_cell_i, Vector2i seg_gpos) {
 		layer_cell_i | w_gpos.x << 16 | static_cast<int64_t>(w_gpos.y) << 32
 	);
 	drawn_indexes_i += 1;
+}
+
+void PCG::add_gpos_link(Vector2i seg_gpos, Vector2i linked_seg_gpos, uint64_t tile_i) {
+#ifdef DEBUG_ENABLED
+	ERR_FAIL_COND_MSG(!is_vector2i_1byte(seg_gpos.x, seg_gpos.y),
+			vformat("add_gpos_link: seg_gpos %s out of 0..255 range.", seg_gpos));
+	ERR_FAIL_COND_MSG(!is_vector2i_1byte(linked_seg_gpos.x, linked_seg_gpos.y),
+			vformat("add_gpos_link: linked_seg_gpos %s out of 0..255 range.", linked_seg_gpos));
+	ERR_FAIL_COND_MSG(tile_i >= 256,
+			vformat("add_gpos_link: tile_i %d must be < 256.", (int64_t)tile_i));
+#endif
+	gpos_links.emplace_back(
+		std::pair<uint16_t, uint32_t>(
+			(seg_gpos.x & 0xFF) | (seg_gpos.y & 0xFF) << 8,
+			(linked_seg_gpos.x & 0xFF) | (linked_seg_gpos.y & 0xFF) << 8 | (tile_i & 0xFF) << 16
+		)
+	);
+}
+
+Vector3i PCG::get_gpos_link(Vector2i seg_gpos) {
+	const uint16_t key{ static_cast<uint16_t>((seg_gpos.x & 0xFF) | ((seg_gpos.y & 0xFF) << 8)) };
+
+	for (const std::pair<uint16_t, uint32_t> gpos_link : gpos_links) {
+		if (gpos_link.first == key) {
+			uint32_t link{ gpos_link.second };
+			return Vector3i(link & 0xFF, (link >> 8) & 0xFF, (link >> 16) & 0xFF);
+		}
+	}
+	return Vector3i(-1, -1, -1);
 }
 
 void PCG::add_cell_i(

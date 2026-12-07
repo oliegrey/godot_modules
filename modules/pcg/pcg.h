@@ -24,13 +24,17 @@ private:
 public:
 	Ref<BitGrid2D> generative_occupancy;
 	PackedByteArray tile_data;
-	std::unordered_map<uint16_t, uint32_t> linked_tiles; // segment_cell_i: 
+	std::vector<std::pair<uint16_t, uint32_t>> gpos_links; // [seg_cell_i, x | y | tile, ...], less memory, less cache misses, faster as vector
 	PackedByteArray anchor_dist_data; // to find the anchor of larger tiles
 	PackedInt64Array drawn_indexes; // client only
 	int drawn_indexes_i{ 0 };
 	int used_cell_count{ 0 };
 
 private:
+	static constexpr bool is_vector2i_1byte(int x, int y) {
+		return x >= 0 && x < 256 && y >= 0 && y < 256;
+	}
+
 	static int get_layer_offset(int layer_i);
 
 	Vector2i to_world(Vector2i seg_gpos);
@@ -61,7 +65,10 @@ public:
 	int get_drawn_indexes_i() const { return drawn_indexes_i; }
 	int get_used_cell_count() const { return used_cell_count; }
 
-	static void register_callback(int tile_i, Callable callable);
+	void add_gpos_link(Vector2i seg_gpos, Vector2i linked_seg_gpos, uint64_t tile_i);
+	Vector3i get_gpos_link(Vector2i seg_gpos); // returns seg_gpos.x, seg_gpos.y, tile_i
+
+	void update_seg_gpos(Vector2i seg_gpos, int tile_i);
 
 	void add_cell_i(
 		int layer_cell_i,

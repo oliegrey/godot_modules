@@ -37,11 +37,13 @@ public:
 
 
 	static void segment(
-		int64_t stream_gpos_x, int64_t w_seg, Ref<PCG> pcg, Ref<BitGrid2D> dug_bitgrid
+		int64_t stream_gpos_x, int64_t p_seg, Ref<PCG> pcg, Ref<BitGrid2D> dug_bitgrid
 	);
 
-	static void dig_gpos(const Vector2i &w_gpos);
-	static void dig_rect(const Rect2i &w_rect);
+	static void dig_gpos(int stream_gpos_x, const Vector2i &p_gpos);
+	static void dig_rect(int stream_gpos_x, const Rect2i &p_rect);
 
-	static void try_foreground(Ref<Tile> base_tile, const Vector2i &w_gpos);
+	static void add_foreground(
+		TileMapLayer *foreground_layer, Ref<Tile> base_tile, const Vector2i &p_gpos
+	);
 };
