@@ -5,6 +5,7 @@
 #include "modules/pcg/pcg.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
+#include "core/math/math_funcs.h"
 
 void Draw::_bind_methods() {
 	ClassDB::bind_static_method(
@@ -27,8 +28,12 @@ void Draw::_bind_methods() {
 		"Draw", D_METHOD("segment", "stream_gpos_x", "p_seg", "pcg", "dug_bitgrid"),
 		&Draw::segment
 	);
-	ClassDB::bind_static_method("Draw", D_METHOD("dig_gpos", "p_gpos", "pcg"), &Draw::dig_gpos);
-	ClassDB::bind_static_method("Draw", D_METHOD("dig_rect", "p_rect", "pcg"), &Draw::dig_rect);
+	ClassDB::bind_static_method(
+		"Draw", D_METHOD("update_gpos", "stream_gpos_x", "seg_gpos", "tile_i"),
+		&Draw::update_gpos
+	);
+	ClassDB::bind_static_method("Draw", D_METHOD("dig_gpos", "stream_gpos_x", "p_gpos"), &Draw::dig_gpos);
+	ClassDB::bind_static_method("Draw", D_METHOD("dig_rect", "stream_gpos_x", "p_rect"), &Draw::dig_rect);
 }
 
 void Draw::initialize(
@@ -89,11 +94,12 @@ TypedArray<TileMapLayer> Draw::_get_column_layers_at_gpos(const int64_t stream_g
 }
 
 LocalVector<TileMapLayer*> Draw::get_column_layers_at_gpos(const int64_t stream_gpos_x) {
+	static const real_t segment_size_x{ static_cast<real_t>(m_segment_grid_size.x * Tile::BASE_SIZE) };
+	const real_t tml_stream_x{ static_cast<real_t>(stream_gpos_x) * segment_size_x };
+
 	for (LocalVector<TileMapLayer*> column_layers : stream_column_layers) {
 		real_t tml_global_position{ column_layers[0]->get_global_position().x };
-		static const real_t segment_size_x{ static_cast<real_t>(m_segment_grid_size.x * Tile::BASE_SIZE) };
-		int64_t tml_stream_gpos_x{ static_cast<int64_t>(tml_global_position / segment_size_x) };
-		if (tml_stream_gpos_x == stream_gpos_x) {
+		if (Math::is_equal_approx(tml_global_position, tml_stream_x)) {
 			return column_layers;
 		}
 	}
@@ -150,29 +156,10 @@ void Draw::segment(
 	}
 }
 
-
-//// do the linked tiles so there is an immediate update..
-//// and seperately for tile data so new segment loads are correct and server correct
-//// should also do a quick check for each dig bitmap when loading a segment for links
-
-// digs every layer's tile at a single world grid position.
-// returns true if at least one tile was dug.
 void Draw::dig_gpos(const int stream_gpos_x, const Vector2i &p_gpos) {
 	const LocalVector<TileMapLayer*> column_layers{ get_column_layers_at_gpos(stream_gpos_x) };
-
-	// erase everything
-	for (int layer_i{ 0 }; layer_i < Tile::MAX_LAYER; ++layer_i) {
-		TileMapLayer *layer{ column_layers[layer_i] };
-		layer->set_cell(p_gpos);                                                                                                                                       
-	}
-
-	// set the background to dug
-	static const Ref<Tile> dug_tile{ Tile::get_tile(Tile::DUG) };
-	static const Vector2i dug_atlas_coord{ Tile::get_tile(Tile::DUG)->get_atlas_coords() };
-	TileMapLayer *background{ Object::cast_to<TileMapLayer>(column_layers[Tile::BACKGROUND]) };
-	background->set_cell(p_gpos, 0, dug_atlas_coord);
-	TileMapLayer *foreground{ Object::cast_to<TileMapLayer>(column_layers[Tile::FOREGROUND]) };
-	add_foreground(foreground, dug_tile, p_gpos);
+	clear_gpos(column_layers, p_gpos);
+	set_gpos(column_layers, p_gpos, Tile::DUG);
 }
 
 void Draw::dig_rect(int stream_gpos_x, const Rect2i &p_rect) {
@@ -181,6 +168,31 @@ void Draw::dig_rect(int stream_gpos_x, const Rect2i &p_rect) {
 		for (int x{ p_rect.position.x }; x < rect_end.x; ++x) {
 			dig_gpos(stream_gpos_x, Vector2i{ x, y });
 		}
+	}
+}
+
+void Draw::update_gpos(int stream_gpos_x, Vector2i seg_gpos, int tile_i) {
+	const LocalVector<TileMapLayer*> column_layers{ get_column_layers_at_gpos(stream_gpos_x) };
+	set_gpos(column_layers, seg_gpos, tile_i);
+}
+
+void Draw::set_gpos(
+	const LocalVector<TileMapLayer*> column_layers, Vector2i seg_gpos, int tile_i
+) {
+	Ref<Tile> tile{ Tile::get_tile(tile_i) };
+	const int layer_i{ tile->layer };
+	
+	TileMapLayer *layer{ column_layers[layer_i] };
+	layer->set_cell(seg_gpos, 0, tile->get_atlas_coords());
+
+	TileMapLayer *foreground_layer{ column_layers[Tile::FOREGROUND] };
+	add_foreground(foreground_layer, tile, seg_gpos);
+};
+
+void Draw::clear_gpos(const LocalVector<TileMapLayer*> column_layers, Vector2i seg_gpos) {
+	for (int layer_i{ 0 }; layer_i < Tile::MAX_LAYER; ++layer_i) {
+		TileMapLayer *layer{ column_layers[layer_i] };
+		layer->set_cell(seg_gpos);                                                                                                                                       
 	}
 }
 

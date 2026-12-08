@@ -20,6 +20,8 @@ private:
 	static TypedArray<TileMapLayer> get_column_layers(
 		const LocalVector<TileMapLayer *> &column_layers
 	);
+	static void set_gpos(const LocalVector<TileMapLayer*> column_layers, Vector2i seg_gpos, int tile_i);
+	static void clear_gpos(const LocalVector<TileMapLayer*> column_layers, Vector2i seg_gpos);
 
 protected:
 	static void _bind_methods();
@@ -42,6 +44,8 @@ public:
 
 	static void dig_gpos(int stream_gpos_x, const Vector2i &p_gpos);
 	static void dig_rect(int stream_gpos_x, const Rect2i &p_rect);
+
+	static void update_gpos(int stream_gpos_x, Vector2i seg_gpos, int tile_i);
 
 	static void add_foreground(
 		TileMapLayer *foreground_layer, Ref<Tile> base_tile, const Vector2i &p_gpos
