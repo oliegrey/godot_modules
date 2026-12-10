@@ -34,6 +34,8 @@ void Draw::_bind_methods() {
 	);
 	ClassDB::bind_static_method("Draw", D_METHOD("dig_gpos", "stream_gpos_x", "p_gpos"), &Draw::dig_gpos);
 	ClassDB::bind_static_method("Draw", D_METHOD("dig_rect", "stream_gpos_x", "p_rect"), &Draw::dig_rect);
+
+	ClassDB::bind_static_method("Draw", D_METHOD("rotate_columns", "slide_direction"), &rotate_columns);
 }
 
 void Draw::initialize(
@@ -41,12 +43,16 @@ void Draw::initialize(
 	const Vector2i segment_grid_size,
 	const Vector2i stream_grid_size
 ) {
+#ifdef DEBUG_ENABLED
+	ERR_FAIL_COND_MSG(stream_grid_size.x % 2 == 1, "segment_grid_size.x should be odd");
+	ERR_FAIL_COND_MSG(stream_grid_size.y % 2 == 1, "segment_grid_size.y should be odd");
+#endif
 	Ref<Draw> draw;
-	draw.instantiate();
+	draw.instantiate(); // instance needed for tile maps
 
 	ERR_FAIL_COND_MSG(segment_grid_size.x <= 0 || segment_grid_size.y <= 0, "segment_grid_size area == 0");
-	draw->m_segment_cell_count = segment_grid_size.x * segment_grid_size.y;
-	draw->m_segment_grid_size = segment_grid_size;
+	m_segment_cell_count = segment_grid_size.x * segment_grid_size.y;
+	m_segment_grid_size = segment_grid_size;
 
 	SceneTree *tree = SceneTree::get_singleton();
 	ERR_FAIL_NULL(tree);
@@ -65,6 +71,9 @@ void Draw::initialize(
 			stream_column_layers[column_i][tml_i] = tm_layer;
 		}
 	}
+
+	stream_x_extent = stream_column_layers.size() - 1 / 2;
+	m_segment_size_x = m_segment_grid_size.x * Tile::BASE_SIZE;
 }
 
 TypedArray<Array> Draw::get_stream_column_layers() {
@@ -104,6 +113,27 @@ LocalVector<TileMapLayer*> Draw::get_column_layers_at_gpos(const int64_t stream_
 		}
 	}
 	return LocalVector<TileMapLayer*>();
+}
+
+void Draw::rotate_columns(int slide_direction) {
+	if (slide_direction == 0) { return; }
+	slide_direction = slide_direction > 0 ? 1 : -1;
+	int old_stream_gpos_x{ 0 - stream_x_extent };
+	LocalVector<TileMapLayer *> next_layers{ get_column_layers_at_gpos(old_stream_gpos_x) };
+
+	for (int i{ 0 }; i < m_stream_grid_size.x; ++i) {
+		int directional_i{ slide_direction > 0 ? i : (m_stream_grid_size.x - i) % m_stream_grid_size.x }; // start at zero both directions
+		int rotated_i{ (directional_i + slide_direction + m_stream_grid_size.x) % m_stream_grid_size.x };
+		int new_stream_gpos_x{ rotated_i - stream_x_extent };
+		int new_stream_x{ new_stream_gpos_x * m_segment_size_x };
+		LocalVector<TileMapLayer *> overlapped_layers{ get_column_layers_at_gpos(new_stream_gpos_x) };
+
+		for (TileMapLayer* tm_layer : next_layers) {
+			tm_layer->set_position(Point2{ static_cast<real_t>(new_stream_x), 0 });
+		}
+
+		next_layers = overlapped_layers;
+	}
 }
 
 void Draw::segment(

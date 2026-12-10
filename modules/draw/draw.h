@@ -15,6 +15,8 @@ private:
 	inline static Vector2i m_segment_grid_size;
 	inline static Vector2i m_stream_grid_size;
 	inline static int m_segment_cell_count;
+	inline static int stream_x_extent;
+	inline static int m_segment_size_x;
 
 private:
 	static TypedArray<TileMapLayer> get_column_layers(
@@ -37,6 +39,7 @@ public:
 	static TypedArray<TileMapLayer> _get_column_layers_at_gpos(const int64_t stream_gpos_x);
 	static LocalVector<TileMapLayer*> get_column_layers_at_gpos(const int64_t stream_gpos_x);
 
+	static void rotate_columns(int direction);
 
 	static void segment(
 		int64_t stream_gpos_x, int64_t p_seg, Ref<PCG> pcg, Ref<BitGrid2D> dug_bitgrid

@@ -15,7 +15,7 @@ private:
 	struct SceneConfig {
 		int scene;
 		const Ref<PackedScene> packed_scene;
-		const Node* const manager;
+		Node* const manager;
 
 		SceneConfig(int p_scene, Ref<PackedScene> p_packed_scene, Node* p_manager) :
 			scene{ p_scene }, packed_scene{ p_packed_scene }, manager{ p_manager } {
@@ -27,6 +27,7 @@ private:
 		const int scene;
 		SceneConfig *scene_config;
 		const int property_count;
+		const PackedStringArray property_path_strings;
 		Vector<Vector<StringName>> property_paths;
 		const PackedInt32Array types;
 		const PackedInt32Array byte_sizes;
@@ -44,6 +45,7 @@ private:
 			package{ p_package },
 			scene{ p_scene },
 			property_count{ static_cast<int>(p_properties.size()) },
+			property_path_strings{ p_properties },
 			types{ p_types },
 			byte_sizes{ p_byte_sizes },
 			is_spawned{ p_is_spawned },
@@ -82,6 +84,7 @@ private:
 private:
 	static void set_header(PackedByteArray &packed_data, const Array& node_queues);
 	static int get_packed_data_size(const Array& node_queues);
+	static Node* spawn_package(int package, Dictionary data);
 	static bool pack_node(PackedByteArray &packed_data, int &byte_i, const Object* const object, const Config &config);
 	static bool unpack_node(const PackedByteArray& data, int &byte_i, Node *node, const Config &config);
 	static void get_class_props(const StringName &cls, List<PropertyInfo> &r_props);
@@ -101,6 +104,7 @@ public:
 		PackedInt32Array _value_sizes_b,
 		bool _is_spawned
 	);
+	static bool is_spawned(int package);
 
 	static PackedByteArray pack(const Array& node_queues);
 	static bool unpack(const PackedByteArray &packed_data);

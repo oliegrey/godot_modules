@@ -19,7 +19,9 @@ void Serializer::_bind_methods() {
 		),
         &Serializer::create_config
     );
-	
+	ClassDB::bind_static_method("Serializer", D_METHOD("is_spawned", "package"), &Serializer::is_spawned);
+	ClassDB::bind_static_method("Serializer", D_METHOD("spawn_package", "package", "data"), &Serializer::spawn_package);
+
 	ClassDB::bind_static_method("Serializer", D_METHOD("pack", "node_queues"), &Serializer::pack);
 	ClassDB::bind_static_method("Serializer", D_METHOD("unpack", "packed_data"), &Serializer::unpack);
 }
@@ -51,6 +53,10 @@ void Serializer::create_config(
 	header_size = (static_cast<int>(configs.size()) + 7) / 8;
 }
 
+bool Serializer::is_spawned(int package) {
+	return configs[package].is_spawned;
+}
+
 void Serializer::set_header(PackedByteArray &packed_data, const Array& node_queues) {
 	for (int package{0}; package < configs.size(); ++package) {
 		const Array& node_queue = node_queues[package];
@@ -71,6 +77,40 @@ int Serializer::get_packed_data_size(const Array& node_queues) {
 		packed_data_size += COUNT_BYTES + configs[package].total_bytes * node_queue.size();
 	}
 	return packed_data_size;
+}
+
+Node* Serializer::spawn_package(int package, Dictionary data) {
+#ifdef DEBUG_ENABLED
+	ERR_FAIL_INDEX_V(package, configs.size(), nullptr);
+#endif
+
+	const Config &config{ configs[package] };
+
+#ifdef DEBUG_ENABLED
+	for (const String &string_path : config.property_path_strings) {
+		ERR_FAIL_COND_V_MSG(
+			!data.has(string_path), nullptr,
+			vformat("missing path %s (package %d)", string_path, package)
+		);
+	}	
+#endif
+
+	Node *node{ config.scene_config->packed_scene->instantiate() };
+	for (int i{ 0 }; i < config.property_count; ++i) {
+		const Vector<StringName> &path{ config.property_paths[i] };
+		const String &string_path{ config.property_path_strings[i] };
+
+		Variant data_value{ data.get(string_path, Variant()) };
+		bool is_set{ false };
+		node->set_indexed(path, data_value, &is_set);
+		if (!is_set) {
+			memdelete(node);
+			ERR_FAIL_V_MSG(nullptr, vformat("setting %s failed (package %d)", string_path, package));
+		}
+	}
+
+	config.scene_config->manager->add_child(node);
+	return node;
 }
 
 bool Serializer::pack_node(
@@ -220,15 +260,22 @@ bool Serializer::unpack(const PackedByteArray &packed_data) {
 			byte_i += id_byte_size;
 
 			const Node* manager{ config.scene_config->manager };
-			Node* node{ manager->get_node_or_null(String::num_int64(node_id)) };
+			String node_name{ String::num_int64(node_id) };
+			Node* node{ manager->get_node_or_null(node_name) };
 
 			if (node == nullptr) {
-				return false;
+				if (!config.is_spawned) {
+					return false;
+				}
+				node = config.scene_config->packed_scene->instantiate();
+				node->set_name(node_name);
 			}
 
 			const bool node_unpacked{ unpack_node(packed_data, byte_i, node, config) };
 			if (!node_unpacked) {
 				return false;
+			} else if (config.is_spawned && !node->is_inside_tree()) {
+				config.scene_config->manager->add_child(node);
 			}
 		}
 	}

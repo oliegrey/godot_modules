@@ -4,6 +4,9 @@
 #include "modules/subgrid_probe/subgrid_probe.h"
 #include "modules/tile/tile.h"
 #include <unordered_map>
+#include <vector>
+#include <utility>
+#include <cstdint>
 
 class BitGrid2D;
 class RandomNumberGenerator;
