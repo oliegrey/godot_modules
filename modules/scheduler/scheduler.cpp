@@ -105,7 +105,9 @@ void Scheduler::update(int current_net_time_ms) {
 			bucket_heads_i[ms_i] = event->next_i;
 			Callable callable{ event->callable };
 			free_event(pool_index, event);
-			callable.call();
+			if (callable.is_valid()) {
+				callable.call();
+			}
 		}
 	}
 
@@ -132,7 +134,9 @@ int64_t Scheduler::add_event(int net_time_ms, Callable callable) {
 	ERR_FAIL_INDEX_V(net_time_ms, MAX_MS, NULL_ID);
 
 	if (NetTime::has_passed(net_time_ms)) {
-		callable.call();
+		if (callable.is_valid()) {
+			callable.call();
+		}
 		return NULL_ID;
 	}
 
@@ -187,7 +191,7 @@ void Scheduler::remove_event(int64_t event_id, bool fire_callable) {
 	unlink_event(pool_index);
 	Callable callable{ event->callable };
 	free_event(pool_index, event);
-	if (fire_callable) {
+	if (fire_callable && callable.is_valid()) {
 		callable.call();
 	}
 }
