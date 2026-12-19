@@ -25,6 +25,15 @@ void Draw::_bind_methods() {
 		&Draw::_get_column_layers_at_gpos
 	);
 	ClassDB::bind_static_method(
+		"Draw", D_METHOD("get_layer_at_gpos", "stream_gpos_x", "layer_i"),
+		&Draw::get_layer_at_gpos
+	);
+
+	ClassDB::bind_static_method(
+		"Draw", D_METHOD("is_layer_filled", "stream_gpos_x", "layer_i", "p_gpos"),
+		&Draw::is_layer_filled
+	);
+	ClassDB::bind_static_method(
 		"Draw", D_METHOD("segment", "stream_gpos_x", "p_seg", "pcg", "dug_bitgrid"),
 		&Draw::segment
 	);
@@ -44,8 +53,8 @@ void Draw::initialize(
 	const Vector2i stream_grid_size
 ) {
 #ifdef DEBUG_ENABLED
-	ERR_FAIL_COND_MSG(stream_grid_size.x % 2 == 1, "segment_grid_size.x should be odd");
-	ERR_FAIL_COND_MSG(stream_grid_size.y % 2 == 1, "segment_grid_size.y should be odd");
+	ERR_FAIL_COND_MSG(stream_grid_size.x % 2 != 1, "segment_grid_size.x should be odd");
+	ERR_FAIL_COND_MSG(stream_grid_size.y % 2 != 1, "segment_grid_size.y should be odd");
 #endif
 	Ref<Draw> draw;
 	draw.instantiate(); // instance needed for tile maps
@@ -95,6 +104,11 @@ TypedArray<TileMapLayer> Draw::get_column_layers(
 		layers[j] = column_layers[j];
 	}
 	return layers;
+}
+
+bool Draw::is_layer_filled(int64_t stream_gpos_x, int layer_i, Vector2i p_gpos) {
+	const LocalVector<TileMapLayer*> &column_layers{ get_column_layers_at_gpos(stream_gpos_x) };
+	return column_layers[layer_i]->get_cell_source_id(p_gpos) != -1;
 }
 
 TypedArray<TileMapLayer> Draw::_get_column_layers_at_gpos(const int64_t stream_gpos_x) {
@@ -184,6 +198,14 @@ void Draw::segment(
 		layer->set_cell(gpos, 0, tile->get_atlas_coords());
 		add_foreground(foreground_layer, tile, gpos);
 	}
+}
+
+TileMapLayer *Draw::get_layer_at_gpos(int64_t stream_gpos_x, int64_t layer_i) {
+#ifdef DEBUG_ENABLED
+	ERR_FAIL_COND_V_MSG(layer_i >= Tile::MAX_LAYER || layer_i < 0, nullptr, vformat("invalid layer index %d", layer_i));
+#endif
+	const LocalVector<TileMapLayer*> &column_layers{ get_column_layers_at_gpos(stream_gpos_x) };
+	return column_layers[layer_i];
 }
 
 void Draw::dig_gpos(const int stream_gpos_x, const Vector2i &p_gpos) {

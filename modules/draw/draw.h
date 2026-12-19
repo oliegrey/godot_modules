@@ -39,11 +39,14 @@ public:
 	static TypedArray<TileMapLayer> _get_column_layers_at_gpos(const int64_t stream_gpos_x);
 	static LocalVector<TileMapLayer*> get_column_layers_at_gpos(const int64_t stream_gpos_x);
 
+	static bool is_layer_filled(int64_t stream_gpos_x, int layer_i, Vector2i p_gpos);
+
 	static void rotate_columns(int direction);
 
 	static void segment(
 		int64_t stream_gpos_x, int64_t p_seg, Ref<PCG> pcg, Ref<BitGrid2D> dug_bitgrid
 	);
+	static TileMapLayer *get_layer_at_gpos(int64_t stream_gpos_x, int64_t layer_i);
 
 	static void dig_gpos(int stream_gpos_x, const Vector2i &p_gpos);
 	static void dig_rect(int stream_gpos_x, const Rect2i &p_rect);

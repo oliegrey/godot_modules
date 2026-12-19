@@ -48,7 +48,7 @@ void Serializer::create_config(
     ERR_FAIL_COND(types.size() != properties.size());
     ERR_FAIL_COND(byte_sizes.size() != properties.size());
 	ERR_FAIL_COND(!Config::types_valid(types));
-	ERR_FAIL_COND(debug_ensure_properties_exist());
+	ERR_FAIL_COND(!debug_ensure_properties_exist());
 	configs.push_back(Config(package, scene, properties, types, byte_sizes, is_spawned));
 	header_size = (static_cast<int>(configs.size()) + 7) / 8;
 }
@@ -92,15 +92,24 @@ Node* Serializer::spawn_package(int package, Dictionary data) {
 			!data.has(string_path), nullptr,
 			vformat("missing path %s (package %d)", string_path, package)
 		);
-	}	
+	}
+	ERR_FAIL_NULL_V(config.scene_config, nullptr);
+	ERR_FAIL_NULL_V(config.scene_config->packed_scene, nullptr);
 #endif
 
 	Node *node{ config.scene_config->packed_scene->instantiate() };
+#ifdef DEBUG_ENABLED
+	ERR_FAIL_NULL_V_MSG(node, nullptr, vformat("failed to instantiate package node %s", package));
+#endif
 	for (int i{ 0 }; i < config.property_count; ++i) {
 		const Vector<StringName> &path{ config.property_paths[i] };
 		const String &string_path{ config.property_path_strings[i] };
 
 		Variant data_value{ data.get(string_path, Variant()) };
+		if (i == 0) {
+			node->set_name(String::num_int64(data_value));
+		}
+
 		bool is_set{ false };
 		node->set_indexed(path, data_value, &is_set);
 		if (!is_set) {
