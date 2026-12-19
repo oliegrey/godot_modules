@@ -4,7 +4,7 @@
 
 void NetTime::_bind_methods() {
 	ClassDB::bind_static_method(
-		"NetTime", D_METHOD("set_server_delta_ms"),
+		"NetTime", D_METHOD("set_server_delta_ms", "server_delta_ms"),
 		&NetTime::set_server_delta_ms
 	);
 	ClassDB::bind_static_method(

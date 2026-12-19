@@ -108,6 +108,8 @@ Node* Serializer::spawn_package(int package, Dictionary data) {
 		Variant data_value{ data.get(string_path, Variant()) };
 		if (i == 0) {
 			node->set_name(String::num_int64(data_value));
+		} else if (data_value.get_type() == Variant::NIL) {
+			continue;
 		}
 
 		bool is_set{ false };
