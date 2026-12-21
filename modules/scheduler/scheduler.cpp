@@ -94,11 +94,15 @@ void Scheduler::update(int current_net_time_ms) {
 		return;
 	}
 	int delta_ms{ NetTime::until_signed(current_net_time_ms, last_net_time_ms) };
-	ERR_FAIL_COND_MSG(delta_ms > 0, "time has reversed or 32+ seconds since the last update");
+	if (delta_ms > 0) {
+		WARN_PRINT("Scheduler update failed: resyncing network time.");
+		last_net_time_ms = current_net_time_ms;
+		return;
+	}
 
 	// loop over each ms bucket, then call and free entire chain
-	for (int i{ 0 }; i < abs(delta_ms); ++i) {
-		int ms_i{ NetTime::offset(delta_ms, i) };
+	for (int i{ 1 }; i <= abs(delta_ms); ++i) {
+		int ms_i{ NetTime::offset(last_net_time_ms, i) };
 		int pool_index;
 		while ((pool_index = bucket_heads_i[ms_i]) != -1) {
 			Event* event{ &pool[pool_index] };
@@ -133,7 +137,10 @@ bool Scheduler::is_event_pending(int64_t event_id) {
 int64_t Scheduler::add_event(int net_time_ms, Callable callable) {
 	ERR_FAIL_INDEX_V(net_time_ms, MAX_MS, NULL_ID);
 
-	if (NetTime::has_passed(net_time_ms)) {
+	if (
+		NetTime::has_passed(net_time_ms)
+		|| (last_net_time_ms != -1 && NetTime::until_signed(net_time_ms, last_net_time_ms) >= 0)
+	) {
 		if (callable.is_valid()) {
 			callable.call();
 		}

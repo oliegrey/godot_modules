@@ -257,6 +257,7 @@ bool Serializer::unpack(const PackedByteArray &packed_data) {
 		} 
 
 		const Config &config{ configs[package] };
+		ERR_FAIL_COND_V(byte_i >= packed_data.size(), false);
 		const int stack_size{ packed_data[byte_i] };
 		++byte_i;
 
@@ -276,10 +277,18 @@ bool Serializer::unpack(const PackedByteArray &packed_data) {
 
 			if (node == nullptr) {
 				if (!config.is_spawned) {
-					return false;
+					WARN_PRINT("failed to find node to replicate data to");
+					byte_i += config.total_bytes - id_byte_size; 
+					continue;
 				}
 				node = config.scene_config->packed_scene->instantiate();
 				node->set_name(node_name);
+				bool is_set{ false };
+				node->set_indexed(config.property_paths[0], static_cast<int64_t>(node_id), &is_set);
+				if (!is_set) {
+					memdelete(node);
+					ERR_FAIL_V_MSG(false, vformat("unpack: setting id property %s failed", config.property_paths[0]));
+				}
 			}
 
 			const bool node_unpacked{ unpack_node(packed_data, byte_i, node, config) };

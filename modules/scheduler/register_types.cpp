@@ -8,7 +8,7 @@ void initialize_scheduler_module(ModuleInitializationLevel p_level) {
 		return;
 	}
 
-	ClassDB::register_abstract_class<Scheduler>();
+	GDREGISTER_CLASS(Scheduler);
 }
 
 void uninitialize_scheduler_module(ModuleInitializationLevel p_level) {

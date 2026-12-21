@@ -55,6 +55,7 @@ void Draw::initialize(
 #ifdef DEBUG_ENABLED
 	ERR_FAIL_COND_MSG(stream_grid_size.x % 2 != 1, "segment_grid_size.x should be odd");
 	ERR_FAIL_COND_MSG(stream_grid_size.y % 2 != 1, "segment_grid_size.y should be odd");
+	ERR_FAIL_COND_MSG(m_segment_cell_count != 0, "Draw has already been initialized");
 #endif
 	Ref<Draw> draw;
 	draw.instantiate(); // instance needed for tile maps
@@ -62,27 +63,34 @@ void Draw::initialize(
 	ERR_FAIL_COND_MSG(segment_grid_size.x <= 0 || segment_grid_size.y <= 0, "segment_grid_size area == 0");
 	m_segment_cell_count = segment_grid_size.x * segment_grid_size.y;
 	m_segment_grid_size = segment_grid_size;
+	m_stream_grid_size = stream_grid_size;
 
 	SceneTree *tree = SceneTree::get_singleton();
 	ERR_FAIL_NULL(tree);
 	Node *gi = tree->get_root()->get_node_or_null(NodePath("/root/GI"));
 	ERR_FAIL_NULL(gi);
 
+	m_segment_size_x = m_segment_grid_size.x * Tile::BASE_SIZE;
+
 	stream_column_layers.resize(p_stream_column_layers.size());
+	stream_x_extent = (stream_column_layers.size() - 1) / 2;
+
 	for (int column_i{ 0 }; column_i < p_stream_column_layers.size(); ++column_i) {
 		Array stream_column{ p_stream_column_layers[column_i] };
 		stream_column_layers[column_i].resize(stream_column.size());
+		for (uint32_t k = 0; k < stream_column_layers[column_i].size(); ++k) {
+			stream_column_layers[column_i][k] = nullptr;
+		}
+		const int stream_gpos_x = column_i - stream_x_extent;
 
 		for (uint32_t tml_i{ 0 }; tml_i < stream_column_layers[column_i].size(); ++tml_i) {
 			TileMapLayer *tm_layer{ Object::cast_to<TileMapLayer>(stream_column[tml_i]) };
 			ERR_CONTINUE(tm_layer == nullptr);
 			gi->add_child(tm_layer);
+			tm_layer->set_position(Point2(stream_gpos_x * m_segment_size_x, 0));
 			stream_column_layers[column_i][tml_i] = tm_layer;
 		}
 	}
-
-	stream_x_extent = stream_column_layers.size() - 1 / 2;
-	m_segment_size_x = m_segment_grid_size.x * Tile::BASE_SIZE;
 }
 
 TypedArray<Array> Draw::get_stream_column_layers() {
@@ -108,6 +116,7 @@ TypedArray<TileMapLayer> Draw::get_column_layers(
 
 bool Draw::is_layer_filled(int64_t stream_gpos_x, int layer_i, Vector2i p_gpos) {
 	const LocalVector<TileMapLayer*> &column_layers{ get_column_layers_at_gpos(stream_gpos_x) };
+	ERR_FAIL_COND_V_MSG(column_layers.is_empty(), false, vformat("no column at stream gpos %d", stream_gpos_x));
 	return column_layers[layer_i]->get_cell_source_id(p_gpos) != -1;
 }
 
@@ -117,12 +126,13 @@ TypedArray<TileMapLayer> Draw::_get_column_layers_at_gpos(const int64_t stream_g
 }
 
 LocalVector<TileMapLayer*> Draw::get_column_layers_at_gpos(const int64_t stream_gpos_x) {
-	static const real_t segment_size_x{ static_cast<real_t>(m_segment_grid_size.x * Tile::BASE_SIZE) };
-	const real_t tml_stream_x{ static_cast<real_t>(stream_gpos_x) * segment_size_x };
+	const real_t tml_stream_x{ static_cast<real_t>(stream_gpos_x) * m_segment_size_x };
 
-	for (LocalVector<TileMapLayer*> column_layers : stream_column_layers) {
-		real_t tml_global_position{ column_layers[0]->get_global_position().x };
-		if (Math::is_equal_approx(tml_global_position, tml_stream_x)) {
+	for (const LocalVector<TileMapLayer*> &column_layers : stream_column_layers) {
+		if (column_layers.is_empty() || column_layers[0] == nullptr) {
+			continue;
+		}
+		if (Math::is_equal_approx(column_layers[0]->get_position().x, tml_stream_x)) {
 			return column_layers;
 		}
 	}
@@ -132,21 +142,21 @@ LocalVector<TileMapLayer*> Draw::get_column_layers_at_gpos(const int64_t stream_
 void Draw::rotate_columns(int slide_direction) {
 	if (slide_direction == 0) { return; }
 	slide_direction = slide_direction > 0 ? 1 : -1;
-	int old_stream_gpos_x{ 0 - stream_x_extent };
-	LocalVector<TileMapLayer *> next_layers{ get_column_layers_at_gpos(old_stream_gpos_x) };
+	const int width{ m_stream_grid_size.x };
 
-	for (int i{ 0 }; i < m_stream_grid_size.x; ++i) {
-		int directional_i{ slide_direction > 0 ? i : (m_stream_grid_size.x - i) % m_stream_grid_size.x }; // start at zero both directions
-		int rotated_i{ (directional_i + slide_direction + m_stream_grid_size.x) % m_stream_grid_size.x };
-		int new_stream_gpos_x{ rotated_i - stream_x_extent };
-		int new_stream_x{ new_stream_gpos_x * m_segment_size_x };
-		LocalVector<TileMapLayer *> overlapped_layers{ get_column_layers_at_gpos(new_stream_gpos_x) };
+	LocalVector<LocalVector<TileMapLayer *>> columns;
+	columns.resize(width);
+	for (int i{ 0 }; i < width; ++i) {
+		columns[i] = get_column_layers_at_gpos(i - stream_x_extent);
+	}
 
-		for (TileMapLayer* tm_layer : next_layers) {
-			tm_layer->set_position(Point2{ static_cast<real_t>(new_stream_x), 0 });
+	for (int i{ 0 }; i < width; ++i) {
+		const int new_i{ (i - slide_direction + width) % width };
+		const real_t new_x{ static_cast<real_t>((new_i - stream_x_extent) * m_segment_size_x) };
+
+		for (TileMapLayer *tm_layer : columns[i]) {
+			tm_layer->set_position(Point2{ new_x, tm_layer->get_position().y });
 		}
-
-		next_layers = overlapped_layers;
 	}
 }
 
@@ -154,6 +164,7 @@ void Draw::segment(
 	int64_t stream_gpos_x, int64_t p_seg, Ref<PCG> pcg, Ref<BitGrid2D> dug_bitgrid
 ) {
 	const LocalVector<TileMapLayer*> column_layers{ get_column_layers_at_gpos(stream_gpos_x) };
+	ERR_FAIL_COND_MSG(column_layers.is_empty(), vformat("no column at stream gpos %d", stream_gpos_x));
 	TileMapLayer *background_layer{ Object::cast_to<TileMapLayer>(column_layers[Tile::BACKGROUND]) };
 	TileMapLayer *foreground_layer{ Object::cast_to<TileMapLayer>(column_layers[Tile::FOREGROUND]) };
 
@@ -164,7 +175,10 @@ void Draw::segment(
 
 		const int64_t layer_seg_cell_i{ bits & 0xFFFF };
 		const int64_t tile_i{ pcg->tile_data[layer_seg_cell_i] };
-		ERR_FAIL_COND(tile_i == 255);
+		if (tile_i == 255) {
+			WARN_PRINT("sentinel tile included in drawn indexes while drawing segment");
+			return;
+		}
 		const int64_t layers_i{ layer_seg_cell_i / m_segment_cell_count };
 
 		const int64_t seg_cell_i{ layer_seg_cell_i % m_segment_cell_count };
@@ -201,15 +215,15 @@ void Draw::segment(
 }
 
 TileMapLayer *Draw::get_layer_at_gpos(int64_t stream_gpos_x, int64_t layer_i) {
-#ifdef DEBUG_ENABLED
-	ERR_FAIL_COND_V_MSG(layer_i >= Tile::MAX_LAYER || layer_i < 0, nullptr, vformat("invalid layer index %d", layer_i));
-#endif
-	const LocalVector<TileMapLayer*> &column_layers{ get_column_layers_at_gpos(stream_gpos_x) };
+	const LocalVector<TileMapLayer*> column_layers{ get_column_layers_at_gpos(stream_gpos_x) };
+	ERR_FAIL_COND_V_MSG(column_layers.is_empty(), nullptr, vformat("no column at stream gpos %d", stream_gpos_x));
+	ERR_FAIL_INDEX_V(layer_i, (int64_t)column_layers.size(), nullptr);
 	return column_layers[layer_i];
 }
 
 void Draw::dig_gpos(const int stream_gpos_x, const Vector2i &p_gpos) {
 	const LocalVector<TileMapLayer*> column_layers{ get_column_layers_at_gpos(stream_gpos_x) };
+	ERR_FAIL_COND_MSG(column_layers.is_empty(), vformat("no column at stream gpos %d", stream_gpos_x));
 	clear_gpos(column_layers, p_gpos);
 	set_gpos(column_layers, p_gpos, Tile::DUG);
 }
@@ -225,12 +239,14 @@ void Draw::dig_rect(int stream_gpos_x, const Rect2i &p_rect) {
 
 void Draw::update_gpos(int stream_gpos_x, Vector2i seg_gpos, int tile_i) {
 	const LocalVector<TileMapLayer*> column_layers{ get_column_layers_at_gpos(stream_gpos_x) };
+	ERR_FAIL_COND_MSG(column_layers.is_empty(), vformat("no column at stream gpos %d", stream_gpos_x));
 	set_gpos(column_layers, seg_gpos, tile_i);
 }
 
 void Draw::set_gpos(
 	const LocalVector<TileMapLayer*> column_layers, Vector2i seg_gpos, int tile_i
 ) {
+	ERR_FAIL_COND(column_layers.is_empty());
 	Ref<Tile> tile{ Tile::get_tile(tile_i) };
 	const int layer_i{ tile->layer };
 	
@@ -242,6 +258,7 @@ void Draw::set_gpos(
 };
 
 void Draw::clear_gpos(const LocalVector<TileMapLayer*> column_layers, Vector2i seg_gpos) {
+	ERR_FAIL_COND(column_layers.is_empty());
 	for (int layer_i{ 0 }; layer_i < Tile::MAX_LAYER; ++layer_i) {
 		TileMapLayer *layer{ column_layers[layer_i] };
 		layer->set_cell(seg_gpos);                                                                                                                                       
