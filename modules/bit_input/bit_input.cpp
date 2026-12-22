@@ -70,13 +70,11 @@ void BitInput::_set_inputs(int new_inputs) {
 }
 
 void BitInput::set_inputs(int new_inputs, bool suppress_signal) {
-	if (inputs != new_inputs) {
-		if (!suppress_set_inputs) {
-			inputs = new_inputs;
-		}
-		if (!suppress_signal) {
-			emit_signal(SNAME("inputs_set"), inputs);
-		}
+	if (!suppress_set_inputs) {
+		inputs = new_inputs;
+	}
+	if (!suppress_signal) {
+		emit_signal(SNAME("inputs_set"), inputs);
 	}
 }
 

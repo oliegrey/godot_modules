@@ -107,5 +107,5 @@ public:
 	static bool is_spawned(int package);
 
 	static PackedByteArray pack(const Array& node_queues);
-	static bool unpack(const PackedByteArray &packed_data);
+	static bool unpack(const PackedByteArray &packed_data, int sender_id = 0);
 };

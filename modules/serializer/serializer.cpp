@@ -23,7 +23,7 @@ void Serializer::_bind_methods() {
 	ClassDB::bind_static_method("Serializer", D_METHOD("spawn_package", "package", "data"), &Serializer::spawn_package);
 
 	ClassDB::bind_static_method("Serializer", D_METHOD("pack", "node_queues"), &Serializer::pack);
-	ClassDB::bind_static_method("Serializer", D_METHOD("unpack", "packed_data"), &Serializer::unpack);
+	ClassDB::bind_static_method("Serializer", D_METHOD("unpack", "packed_data", "sender_id"), &Serializer::unpack, DEFVAL(0));
 }
 
 void Serializer::create_scene_config(
@@ -245,7 +245,7 @@ bool Serializer::unpack_node(
 	return true;
 }
 
-bool Serializer::unpack(const PackedByteArray &packed_data) {
+bool Serializer::unpack(const PackedByteArray &packed_data, int sender_id) {
 	ERR_FAIL_COND_V_MSG(packed_data.size() < 3, false, vformat("packed_data is too small %d", packed_data.size()));
 
 	int byte_i{ header_size };
@@ -257,6 +257,7 @@ bool Serializer::unpack(const PackedByteArray &packed_data) {
 		} 
 
 		const Config &config{ configs[package] };
+		ERR_FAIL_COND_V(sender_id != 0 && config.is_spawned, false);
 		ERR_FAIL_COND_V(byte_i >= packed_data.size(), false);
 		const int stack_size{ packed_data[byte_i] };
 		++byte_i;
@@ -274,6 +275,15 @@ bool Serializer::unpack(const PackedByteArray &packed_data) {
 			const Node* manager{ config.scene_config->manager };
 			String node_name{ String::num_int64(node_id) };
 			Node* node{ manager->get_node_or_null(node_name) };
+
+			if (sender_id != 0) {
+				const bool owns{ node->has_method("is_owned_by") && static_cast<bool>(node->call("is_owned_by", sender_id)) };
+				if (!owns) {
+					WARN_PRINT(vformat("peer %d tried to write node %s (package %d)", sender_id, node_name, package));
+					byte_i += config.total_bytes - id_byte_size;
+					continue;
+				}
+			}
 
 			if (node == nullptr) {
 				if (!config.is_spawned) {
